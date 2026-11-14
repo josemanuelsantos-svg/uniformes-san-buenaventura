@@ -218,8 +218,16 @@
             <span x-text="loadingOrders ? 'Recargando...' : 'Actualizar'"></span>
           </button>
 
-          <!-- Toggle Selección Múltiple (Oculto en modo visor) -->
-          <label x-show="userRole !== 'viewer' && orders.length > 0"
+          <!-- Botón Pendientes de Reposición (Solo Maestro) -->
+          <button x-show="userRole === 'master'" @click="openBackordersModal()"
+                  class="px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 transition flex items-center gap-1.5 shadow-2xs cursor-pointer"
+                  title="Ver prendas agotadas reservadas sin cargo y avisar a familias al llegar reposición">
+            <span>📦</span>
+            <span>Reposición Agotados</span>
+          </button>
+
+          <!-- Toggle Selección Múltiple (Solo Maestro) -->
+          <label x-show="userRole === 'master' && orders.length > 0"
                  class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 cursor-pointer bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-lg border border-slate-200 transition select-none">
             <input type="checkbox" :checked="isAllSelected" @change="toggleSelectAll($event.target.checked)"
                    class="w-4 h-4 text-red-600 rounded border-slate-300 focus:ring-red-500 cursor-pointer">
@@ -284,8 +292,8 @@
                 <div class="space-y-1.5">
                   <div class="flex flex-wrap items-center gap-2.5">
                     
-                    <!-- Checkbox de selección individual -->
-                    <label x-show="userRole !== 'viewer'" class="inline-flex items-center cursor-pointer mr-0.5" title="Seleccionar pedido">
+                    <!-- Checkbox de selección individual (Solo Maestro) -->
+                    <label x-show="userRole === 'master'" class="inline-flex items-center cursor-pointer mr-0.5" title="Seleccionar pedido">
                       <input type="checkbox" :value="order.id" x-model="selectedOrderIds"
                              class="w-4 h-4 text-red-600 rounded border-slate-300 focus:ring-red-500 cursor-pointer">
                     </label>
@@ -415,7 +423,7 @@
                       Ver Factura
                     </a>
                   </template>
-                  <template x-if="!order.invoice_number && userRole !== 'viewer'">
+                  <template x-if="!order.invoice_number && userRole === 'master'">
                     <div>
                       <!-- Si está entregado: Botón para generar factura -->
                       <button x-show="order.status === 'Entregado'"
@@ -443,6 +451,15 @@
                     <span>Email</span>
                   </button>
 
+                  <!-- Botón Avisar por WhatsApp (1 clic) -->
+                  <button x-show="userRole !== 'viewer' && order.parent_phone"
+                          @click="openWhatsAppNotice(order)"
+                          class="px-2.5 py-2 text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition flex items-center gap-1 cursor-pointer"
+                          title="Abrir WhatsApp con mensaje pre-rellenado para esta familia">
+                    <span>💬</span>
+                    <span class="hidden sm:inline">WhatsApp</span>
+                  </button>
+
                   <!-- Botón Etiqueta Bolsa -->
                   <a :href="'/etiqueta/' + order.locator" target="_blank"
                      class="px-2.5 py-2 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition flex items-center gap-1"
@@ -456,8 +473,8 @@
                     <svg class="w-4 h-4 transition-transform" :class="expandedOrders[order.id] ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
                   </button>
 
-                  <!-- Botón Eliminar Pedido Individual (Solo operador/maestro) -->
-                  <button x-show="userRole !== 'viewer'"
+                  <!-- Botón Eliminar Pedido Individual (Solo Maestro) -->
+                  <button x-show="userRole === 'master'"
                           @click="promptDeleteSingle(order)"
                           class="px-2.5 py-2 text-xs font-bold text-red-600 hover:text-white bg-red-50 hover:bg-red-600 border border-red-200 hover:border-red-600 rounded-xl transition flex items-center gap-1 cursor-pointer"
                           title="Eliminar este pedido permanentemente">
@@ -1736,6 +1753,62 @@
     </div>
   </div>
 
+  <!-- MODAL DE REPOSICIÓN DE AGOTADOS (BACKORDERS) -->
+  <div x-show="showBackordersModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+    <div class="bg-white rounded-3xl shadow-2xl max-w-3xl w-full max-h-[88vh] flex flex-col overflow-hidden border border-slate-200" @click.away="showBackordersModal = false">
+      <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <div>
+          <h3 class="font-bold text-base flex items-center gap-2">📦 Pendientes de Reposición (Prendas Agotadas a 0,00 €)</h3>
+          <p class="text-xs text-slate-300 mt-0.5">Activa las prendas cuando lleguen del proveedor para sumar su importe y avisar automáticamente a la familia.</p>
+        </div>
+        <button @click="showBackordersModal = false" class="p-1.5 rounded-lg hover:bg-white/10 text-slate-300 cursor-pointer">✕</button>
+      </div>
+
+      <div class="p-5 overflow-y-auto flex-1 space-y-3 bg-slate-50">
+        <template x-if="loadingBackorders">
+          <div class="text-center py-10 text-sm text-slate-500">Cargando prendas pendientes...</div>
+        </template>
+        <template x-if="!loadingBackorders && backordersList.length === 0">
+          <div class="text-center py-12 bg-white rounded-2xl border border-slate-200">
+            <p class="text-2xl mb-2">✅</p>
+            <p class="font-bold text-slate-800 text-sm">No hay ninguna prenda agotada pendiente de reposición.</p>
+          </div>
+        </template>
+        <template x-for="b in backordersList" :key="b.item_id">
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="space-y-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-mono font-black text-xs bg-blue-900 text-white px-2 py-0.5 rounded" x-text="b.locator"></span>
+                <span class="font-bold text-sm text-slate-900" x-text="b.quantity + 'x ' + b.product_name + ' (' + b.size + ')'"></span>
+                <span class="text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded" x-text="(b.unit_price * b.quantity).toFixed(2) + ' € al reponer'"></span>
+              </div>
+              <p class="text-xs text-slate-600">
+                Alumno: <strong x-text="b.student_name"></strong> (<span x-text="b.student_course"></span>) • Familia: <span x-text="b.parent_name"></span> • Tel: <span x-text="b.parent_phone"></span>
+              </p>
+            </div>
+            <button @click="fulfillBackorderItems([b.item_id])" :disabled="fulfillingBackorder"
+                    class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-xs transition shrink-0 cursor-pointer disabled:opacity-50">
+              ✓ Ya ha llegado (Activar y Avisar)
+            </button>
+          </div>
+        </template>
+      </div>
+
+      <div class="px-6 py-3.5 bg-white border-t border-slate-200 flex items-center justify-between gap-3">
+        <span class="text-xs text-slate-500" x-text="backordersList.length + ' línea(s) pendiente(s)'"></span>
+        <div class="flex items-center gap-2">
+          <button x-show="backordersList.length > 0" @click="fulfillBackorderItems(backordersList.map(x => x.item_id))" :disabled="fulfillingBackorder"
+                  class="px-4 py-2 bg-[#002B66] hover:bg-[#001D47] text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer disabled:opacity-50">
+            Activar TODAS y Avisar Familias
+          </button>
+          <button @click="showBackordersModal = false" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl cursor-pointer">
+            Cerrar
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- SCRIPT LOGICA ADMINISTRACION -->
   <script>
     function adminApp(initialRole = null, initialRoleInfo = null) {
@@ -1750,6 +1823,10 @@
         showDeleteConfirmModal: false,
         orderToDelete: null,
         isDeletingOrders: false,
+        showBackordersModal: false,
+        backordersList: [],
+        loadingBackorders: false,
+        fulfillingBackorder: false,
         stats: { total_orders: 0, total_revenue: 0, pending: 0, preparing: 0, ready: 0, delivered: 0, cancelled: 0 },
         filterStatus: 'Todos',
         searchFilter: '',
@@ -1880,6 +1957,63 @@
             }
           } catch (e) {
             alert("Error de conexión: " + e.message);
+          }
+        },
+
+        openWhatsAppNotice(order) {
+          if (!order || !order.parent_phone) return;
+          let digits = String(order.parent_phone).replace(/\D/g, '');
+          if (digits.length === 9) digits = '34' + digits;
+          const isReady = order.status === 'Listo para recoger';
+          const text = isReady
+            ? `Paz y Bien. Estimada familia de ${order.student_name}: su pedido de uniformes (${order.locator}) del Colegio San Buenaventura ya está LISTO PARA RECOGER en Portería (C/ El Greco, 16, L-V de 08:00 a 18:30).`
+            : `Paz y Bien. Estimada familia de ${order.student_name}: le contactamos del Colegio San Buenaventura en relación con su reserva de uniformes ${order.locator} (estado: ${order.status}).`;
+          window.open(`https://wa.me/${digits}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+        },
+
+        async openBackordersModal() {
+          this.showBackordersModal = true;
+          await this.loadBackorders();
+        },
+
+        async loadBackorders() {
+          this.loadingBackorders = true;
+          try {
+            const res = await fetch('/api/admin/backorders');
+            const data = await res.json();
+            if (res.ok) {
+              this.backordersList = data.backorders || [];
+            }
+          } catch (e) {
+            console.error(e);
+          } finally {
+            this.loadingBackorders = false;
+          }
+        },
+
+        async fulfillBackorderItems(itemIds) {
+          if (!itemIds || itemIds.length === 0) return;
+          if (!confirm(`¿Confirmar que han llegado estas ${itemIds.length} prenda(s) al almacén, sumar su importe al pedido y avisar por email a la(s) familia(s)?`)) return;
+          this.fulfillingBackorder = true;
+          try {
+            const res = await fetch('/api/admin/backorders/fulfill', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ item_ids: itemIds, send_email: true })
+            });
+            const data = await res.json();
+            if (res.ok) {
+              alert(data.message + (data.emails_sent ? ` (${data.emails_sent} email(s) enviado(s))` : ''));
+              await this.loadBackorders();
+              await this.fetchOrders();
+              await this.fetchStats();
+            } else {
+              alert('Error: ' + (data.error || 'No se pudo procesar la reposición.'));
+            }
+          } catch (e) {
+            alert('Error de conexión: ' + e.message);
+          } finally {
+            this.fulfillingBackorder = false;
           }
         },
 

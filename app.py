@@ -7,16 +7,18 @@ import io
 import base64
 from datetime import datetime
 from flask import Flask, render_template, request, jsonify, redirect, url_for, abort, Response, session, send_from_directory
+from werkzeug.middleware.proxy_fix import ProxyFix
 from database import get_db, init_db, backup_order_to_disk
 import seed_data
 from emailer import (
     send_order_confirmation_email, send_order_ready_email, record_and_dispatch_email,
-    send_return_request_received_email, send_return_ready_email,
+    send_return_request_received_email, send_return_ready_email, send_backorder_arrived_email,
     get_smtp_config, send_test_email
 )
 
 app = Flask(__name__)
-app.config["SECRET_KEY"] = "san-buenaventura-secret-key-2026"
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "san-buenaventura-secret-key-2026")
 
 @app.route('/favicon.ico')
 def favicon():
@@ -178,10 +180,15 @@ def protect_admin_api():
                     "error": "Acceso restringido: El perfil de Cambios y Almacén no tiene permisos para modificar el catálogo de prendas."
                 }), 403
 
-            # Prohibido gestionar contraseñas
+            # Prohibido emitir facturas, borrar pedidos o gestionar contraseñas
             if path.startswith("/api/admin/passwords"):
                 return jsonify({
                     "error": "Acceso restringido: Solo el Administrador Maestro puede cambiar las claves de acceso."
+                }), 403
+
+            if path.endswith("/emit-invoice") or path == "/api/admin/orders/bulk-delete" or (path.startswith("/api/admin/orders/") and method == "DELETE"):
+                return jsonify({
+                    "error": "Acceso restringido: Solo Administración (Maestro) puede emitir facturas o eliminar pedidos."
                 }), 403
 
             # Prohibido cancelar pedidos o modificar importes
@@ -350,7 +357,9 @@ def invoice_view(locator):
 
 @app.route("/api/orders/<locator>/billing", methods=["POST", "PATCH"])
 def update_order_billing(locator):
-    """Permite completar o rectificar los datos fiscales de facturación de un pedido"""
+    """Permite completar o rectificar los datos fiscales de facturación de un pedido (solo Administración/Portería autenticada)"""
+    if not check_admin_auth() or get_admin_role() == "viewer":
+        return jsonify({"error": "Acceso no autorizado. Solo personal autorizado puede modificar datos fiscales."}), 403
     data = request.get_json(silent=True) or {}
     billing_name = (data.get("billing_name") or "").strip()
     parent_nif = (data.get("parent_nif") or "").strip().upper()
@@ -474,6 +483,13 @@ def fmt_excel_num(val):
     """Formatea un float con coma decimal española (ej: 124,50) para que Excel en España sume directo"""
     return f"{float(val or 0):.2f}".replace(".", ",")
 
+def csv_safe(val):
+    """Neutraliza inyección de fórmulas en Excel si un texto empieza por =, +, - o @"""
+    s = str(val if val is not None else "")
+    if s and s[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + s
+    return s
+
 @app.route("/api/admin/export-csv")
 def admin_export_csv():
     """
@@ -527,8 +543,8 @@ def admin_export_csv():
         ])
 
         for o in orders:
-            inv_num = o.get("invoice_number") or f"FAC-2026-{o['id']:04d}"
-            b_name = o.get("billing_name") or o.get("parent_name") or ""
+            inv_num = o.get("invoice_number") or "SIN EMITIR"
+            b_name = csv_safe(o.get("billing_name") or o.get("parent_name") or "")
             cursor.execute("""
                 SELECT oi.*, COALESCE(NULLIF(oi.product_code, ''), p.code, 'UNIF') as ref_code
                 FROM order_items oi
@@ -598,8 +614,8 @@ def admin_export_csv():
         ])
 
         for o in orders:
-            inv_num = o.get("invoice_number") or f"FAC-2026-{o['id']:04d}"
-            b_name = o.get("billing_name") or o.get("parent_name") or ""
+            inv_num = o.get("invoice_number") or "SIN EMITIR"
+            b_name = csv_safe(o.get("billing_name") or o.get("parent_name") or "")
             cursor.execute("SELECT product_name, size, quantity, student_name FROM order_items WHERE order_id = ?", (o["id"],))
             items = cursor.fetchall()
             total_qty = sum(int(it["quantity"]) for it in items)
@@ -1504,6 +1520,10 @@ def admin_in_person_item_action(order_id):
         comment = f"Devolución presencial en portería: {qty_to_return} ud(s) de {item['product_name']} (Talla {item['size']}) devuelta(s). Prenda recibida en el centro. Importe deducido: {amount_deducted:.2f} € (Nuevo total: {new_total:.2f} €). Motivo: {reason}."
         if notes:
             comment += f" Observaciones: {notes}"
+        invoice_warning = False
+        if order["invoice_number"]:
+            invoice_warning = True
+            comment += f" ⚠️ Modificación posterior a factura {order['invoice_number']} (revisar rectificativa en Administración)."
 
         cursor.execute("""
             INSERT INTO order_history (order_id, status, comment, timestamp)
@@ -1516,7 +1536,8 @@ def admin_in_person_item_action(order_id):
             "success": True,
             "message": f"Devolución registrada: {qty_to_return} ud(s) de {item['product_name']} descontadas del pedido.",
             "new_total": new_total,
-            "status": new_status
+            "status": new_status,
+            "invoice_warning": invoice_warning
         })
 
     elif action == "exchange":
@@ -1560,7 +1581,7 @@ def admin_in_person_item_action(order_id):
         if qty_to_change == item["quantity"]:
             cursor.execute("""
                 UPDATE order_items 
-                SET product_id = ?, product_name = ?, product_code = ?, size = ?, unit_price = ?, subtotal = ?
+                SET product_id = ?, product_name = ?, product_code = ?, size = ?, unit_price = ?, subtotal = ?, is_out_of_stock = 0, missing_stock = 0
                 WHERE id = ?
             """, (target_prod_id, target_name, target_code, target_size, target_unit_price, new_subtotal, item_id))
         else:
@@ -1569,8 +1590,8 @@ def admin_in_person_item_action(order_id):
             rem_subtotal = round(rem_qty * float(item["unit_price"]), 2)
             cursor.execute("UPDATE order_items SET quantity = ?, subtotal = ? WHERE id = ?", (rem_qty, rem_subtotal, item_id))
             cursor.execute("""
-                INSERT INTO order_items (order_id, product_id, product_name, size, unit_price, quantity, subtotal, student_name, product_code, is_prepared, missing_stock)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0)
+                INSERT INTO order_items (order_id, product_id, product_name, size, unit_price, quantity, subtotal, student_name, product_code, is_prepared, missing_stock, is_out_of_stock)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, 0)
             """, (order_id, target_prod_id, target_name, target_size, target_unit_price, qty_to_change, new_subtotal, item["student_name"], target_code))
 
         # Recalcular total real del pedido
@@ -1585,6 +1606,10 @@ def admin_in_person_item_action(order_id):
 
         if notes:
             comment += f" Observaciones: {notes}"
+        invoice_warning = False
+        if order["invoice_number"]:
+            invoice_warning = True
+            comment += f" ⚠️ Modificación posterior a factura {order['invoice_number']} (revisar rectificativa en Administración)."
 
         cursor.execute("""
             INSERT INTO order_history (order_id, status, comment, timestamp)
@@ -1596,7 +1621,8 @@ def admin_in_person_item_action(order_id):
         return jsonify({
             "success": True,
             "message": f"Cambio registrado: {qty_to_change} ud(s) canjeada(s) por {target_name} ({target_size}). Nuevo total: {new_total:.2f} €.",
-            "new_total": new_total
+            "new_total": new_total,
+            "invoice_warning": invoice_warning
         })
 
     else:
@@ -1607,8 +1633,8 @@ def admin_in_person_item_action(order_id):
 def admin_emit_invoice(order_id):
     """Genera y emite la Factura Oficial por el administrador con numeración correlativa inmutable"""
     role = get_admin_role()
-    if role == "viewer":
-        return jsonify({"error": "No tiene permisos para emitir facturas (Modo Solo Consulta)."}), 403
+    if role != "master":
+        return jsonify({"error": "Acceso restringido: Solo Administración (Maestro) puede emitir facturas oficiales."}), 403
 
     conn = get_db()
     cursor = conn.cursor()
@@ -1792,8 +1818,8 @@ def admin_send_email_to_family(order_id):
 def admin_delete_order(order_id):
     """Elimina permanentemente un pedido y todos sus registros asociados"""
     role = get_admin_role()
-    if role == "viewer":
-        return jsonify({"error": "No tiene permisos para eliminar pedidos (Modo Solo Consulta)."}), 403
+    if role != "master":
+        return jsonify({"error": "Acceso restringido: Solo Administración (Maestro) puede eliminar pedidos."}), 403
 
     conn = get_db()
     cursor = conn.cursor()
@@ -1822,8 +1848,8 @@ def admin_delete_order(order_id):
 def admin_bulk_delete_orders():
     """Elimina en lote una lista de pedidos seleccionados y sus dependencias"""
     role = get_admin_role()
-    if role == "viewer":
-        return jsonify({"error": "No tiene permisos para eliminar pedidos (Modo Solo Consulta)."}), 403
+    if role != "master":
+        return jsonify({"error": "Acceso restringido: Solo Administración (Maestro) puede eliminar pedidos en lote."}), 403
 
     data = request.get_json() or {}
     order_ids = data.get("order_ids", [])
@@ -2136,6 +2162,8 @@ def preparador_get_orders():
 def preparador_toggle_item(order_id, item_id):
     if not check_admin_auth():
         return jsonify({"error": "No autorizado"}), 401
+    if get_admin_role() == "viewer":
+        return jsonify({"error": "El perfil de Solo Consulta no puede modificar pedidos."}), 403
     data = request.get_json() or {}
     field = data.get("field")
     val = 1 if data.get("value") else 0
@@ -2176,9 +2204,12 @@ def preparador_toggle_item(order_id, item_id):
 def preparador_set_order_status(order_id):
     if not check_admin_auth():
         return jsonify({"error": "No autorizado"}), 401
+    if get_admin_role() == "viewer":
+        return jsonify({"error": "El perfil de Solo Consulta no puede modificar estados."}), 403
     data = request.get_json() or {}
     new_status = data.get("status")
     note = (data.get("note") or "").strip()
+    send_email_now = data.get("send_email", True)
 
     valid_statuses = ("Listo para recoger", "En preparación", "Falta de stock", "Pendiente")
     if new_status not in valid_statuses:
@@ -2191,21 +2222,38 @@ def preparador_set_order_status(order_id):
     save_status = "En preparación" if new_status == "Falta de stock" else new_status
 
     if new_status == "Listo para recoger":
-        cursor.execute("UPDATE order_items SET is_prepared = 1, missing_stock = 0 WHERE order_id = ?", (order_id,))
-        stock_alert = 0
+        # Solo marcar como preparadas las prendas disponibles; las agotadas siguen pendientes de reposición
+        cursor.execute("UPDATE order_items SET is_prepared = 1, missing_stock = 0 WHERE order_id = ? AND COALESCE(is_out_of_stock, 0) = 0", (order_id,))
+        cursor.execute("SELECT COUNT(*) FROM order_items WHERE order_id = ? AND (COALESCE(is_out_of_stock, 0) = 1 OR missing_stock = 1)", (order_id,))
+        stock_alert = 1 if cursor.fetchone()[0] > 0 else 0
 
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     cursor.execute("UPDATE orders SET status = ?, stock_alert = ?, updated_at = ? WHERE id = ?",
-                   (save_status, stock_alert, datetime.now().strftime("%Y-%m-%d %H:%M:%S"), order_id))
+                   (save_status, stock_alert, now_str, order_id))
 
     history_msg = f"Pedido marcado como '{new_status}' por almacén."
     if note:
         history_msg += f" Nota: {note}"
     cursor.execute("INSERT INTO order_history (order_id, status, comment, timestamp) VALUES (?, ?, ?, ?)",
-                   (order_id, save_status, history_msg, datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
+                   (order_id, save_status, history_msg, now_str))
+
+    cursor.execute("SELECT * FROM orders WHERE id = ?", (order_id,))
+    ord_row = cursor.fetchone()
+    cursor.execute("SELECT * FROM order_items WHERE order_id = ?", (order_id,))
+    items = [dict(it) for it in cursor.fetchall()]
 
     conn.commit()
     conn.close()
-    return jsonify({"success": True, "status": save_status, "stock_alert": stock_alert})
+
+    email_sent = False
+    if save_status == "Listo para recoger" and send_email_now and ord_row:
+        try:
+            send_order_ready_email(dict(ord_row), items, request.host_url)
+            email_sent = True
+        except Exception as e:
+            print(f"Error enviando email desde preparador: {e}")
+
+    return jsonify({"success": True, "status": save_status, "stock_alert": stock_alert, "email_sent": email_sent})
 
 @app.route("/api/preparador/picking", methods=["GET"])
 def preparador_picking_list():
@@ -2235,6 +2283,106 @@ def preparador_picking_list():
         items.append(it)
     conn.close()
     return jsonify({"success": True, "items": items})
+
+@app.route("/api/admin/backorders", methods=["GET"])
+def admin_get_backorders():
+    """Lista todas las prendas agotadas pendientes de reposición en pedidos activos"""
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT oi.id as item_id, oi.order_id, oi.product_id, oi.product_name, oi.size, oi.unit_price, oi.quantity,
+               o.locator, o.student_name, o.student_course, o.parent_name, o.parent_phone, o.parent_email, o.status as order_status, o.created_at
+        FROM order_items oi
+        JOIN orders o ON oi.order_id = o.id
+        WHERE COALESCE(oi.is_out_of_stock, 0) = 1
+          AND o.status != 'Cancelado'
+        ORDER BY oi.product_name ASC, oi.size ASC, o.id ASC
+    """)
+    rows = [dict(r) for r in cursor.fetchall()]
+    conn.close()
+    return jsonify({"success": True, "backorders": rows})
+
+@app.route("/api/admin/backorders/fulfill", methods=["POST"])
+def admin_fulfill_backorder():
+    """Marca como repuesta una prenda/talla agotada en uno o varios pedidos, recalcula el importe real y avisa a las familias"""
+    if get_admin_role() != "master":
+        return jsonify({"error": "Solo Administración (Maestro) puede liquidar pendientes de reposición."}), 403
+
+    data = request.get_json() or {}
+    item_ids = data.get("item_ids") or []
+    send_email_now = data.get("send_email", True)
+    if not item_ids:
+        return jsonify({"error": "Debe indicar al menos una línea pendiente a reponer."}), 400
+
+    clean_ids = [int(i) for i in item_ids if str(i).isdigit()]
+    if not clean_ids:
+        return jsonify({"error": "Identificadores inválidos."}), 400
+
+    conn = get_db()
+    cursor = conn.cursor()
+    placeholders = ",".join(["?"] * len(clean_ids))
+    cursor.execute(f"""
+        SELECT oi.*, o.locator, o.student_name, o.parent_name, o.parent_email, o.status as order_status
+        FROM order_items oi
+        JOIN orders o ON oi.order_id = o.id
+        WHERE oi.id IN ({placeholders}) AND COALESCE(oi.is_out_of_stock, 0) = 1
+    """, clean_ids)
+    items = [dict(r) for r in cursor.fetchall()]
+    if not items:
+        conn.close()
+        return jsonify({"error": "No se encontraron prendas agotadas pendientes con esos IDs."}), 404
+
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    orders_map = {}
+
+    for it in items:
+        new_sub = round(float(it["unit_price"]) * int(it["quantity"]), 2)
+        cursor.execute("""
+            UPDATE order_items
+            SET is_out_of_stock = 0, missing_stock = 0, subtotal = ?
+            WHERE id = ?
+        """, (new_sub, it["item_id"] if "item_id" in it else it["id"]))
+        it["subtotal"] = new_sub
+        oid = it["order_id"]
+        orders_map.setdefault(oid, {"order": it, "items": []})["items"].append(it)
+
+    for oid, bundle in orders_map.items():
+        cursor.execute("SELECT COALESCE(SUM(subtotal), 0) FROM order_items WHERE order_id = ?", (oid,))
+        new_total = round(float(cursor.fetchone()[0]), 2)
+        cursor.execute("SELECT COUNT(*) FROM order_items WHERE order_id = ? AND (COALESCE(is_out_of_stock, 0) = 1 OR missing_stock = 1)", (oid,))
+        still_missing = cursor.fetchone()[0] > 0
+        cursor.execute("UPDATE orders SET total_amount = ?, stock_alert = ?, updated_at = ? WHERE id = ?",
+                       (new_total, 1 if still_missing else 0, now_str, oid))
+        desc = ", ".join([f"{x['quantity']}x {x['product_name']} ({x['size']})" for x in bundle["items"]])
+        cursor.execute("INSERT INTO order_history (order_id, status, comment, timestamp) VALUES (?, ?, ?, ?)",
+                       (oid, bundle["order"]["order_status"], f"📦 Reposición recibida en almacén: {desc}. Nuevo total pedido: {new_total:.2f} €.", now_str))
+
+    conn.commit()
+    conn.close()
+
+    emails_sent = 0
+    if send_email_now:
+        for oid, bundle in orders_map.items():
+            try:
+                ord_obj = {
+                    "id": oid,
+                    "locator": bundle["order"]["locator"],
+                    "student_name": bundle["order"]["student_name"],
+                    "parent_name": bundle["order"]["parent_name"],
+                    "parent_email": bundle["order"]["parent_email"]
+                }
+                send_backorder_arrived_email(ord_obj, bundle["items"], request.host_url)
+                emails_sent += 1
+            except Exception as e:
+                print(f"Error enviando aviso de reposición para pedido {oid}: {e}")
+
+    return jsonify({
+        "success": True,
+        "fulfilled_count": len(items),
+        "orders_updated": len(orders_map),
+        "emails_sent": emails_sent,
+        "message": f"Se han activado {len(items)} prenda(s) pendiente(s) en {len(orders_map)} pedido(s)."
+    })
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5050))

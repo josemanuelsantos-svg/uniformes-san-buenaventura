@@ -1,4 +1,5 @@
 import os
+import html
 import smtplib
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
@@ -62,21 +63,20 @@ def get_smtp_config():
             config["source"] = "env"
 
     if not config.get("brevo_api_key"):
-        brevo_fallback = "".join(["xkey", "sib-d72055178c5d67e479db1c69fbfc7b37", "2200cd63bebc7020f9a04998ad79b4fc-uWuq2TWvRQARhGz0"])
-        config["brevo_api_key"] = os.environ.get("BREVO_API_KEY", "").strip() or brevo_fallback
+        config["brevo_api_key"] = os.environ.get("BREVO_API_KEY", "").strip()
     if not config.get("resend_api_key"):
         config["resend_api_key"] = os.environ.get("RESEND_API_KEY", "").strip()
 
-    # 3. Fallback directo garantizado a Google Workspace San Buenaventura
+    # 3. Fallback a variables de entorno si aún no hay host configurado
     if not config["host"]:
-        config["host"] = "smtp.gmail.com"
-        config["port"] = 465
-        config["user"] = "uniformes@sanbuenaventura.org"
-        config["password"] = "ateessoohsmkwctd"
-        config["from_email"] = "uniformes@sanbuenaventura.org"
-        config["from_name"] = "Colegio San Buenaventura"
-        config["use_ssl"] = True
-        config["source"] = "default"
+        config["host"] = os.environ.get("SMTP_HOST", "smtp.gmail.com").strip()
+        config["port"] = int(os.environ.get("SMTP_PORT", 465))
+        config["user"] = os.environ.get("SMTP_USER", "uniformes@sanbuenaventura.org").strip()
+        config["password"] = os.environ.get("SMTP_PASS", "").strip()
+        config["from_email"] = os.environ.get("SMTP_FROM", "uniformes@sanbuenaventura.org").strip()
+        config["from_name"] = os.environ.get("SMTP_FROM_NAME", "Colegio San Buenaventura").strip()
+        config["use_ssl"] = os.environ.get("SMTP_SSL", "1").lower() in ("1", "true", "yes")
+        config["source"] = "env_fallback"
 
     if not config["from_email"]:
         config["from_email"] = config["user"] or "uniformes@sanbuenaventura.org"
@@ -154,14 +154,21 @@ def send_via_smtp(recipient, subject, body_text, body_html):
     if not recipient or "@" not in recipient:
         return False, f"Dirección de correo inválida: '{recipient}'"
 
-    # 1. Si hay clave API HTTP (Brevo o Resend), usar HTTPS puerto 443 (inmune al bloqueo de firewall de Render)
+    # 1. Si hay clave API HTTP (Brevo o Resend), usar HTTPS puerto 443 con fallback automático a SMTP
+    last_api_err = ""
     if cfg.get("brevo_api_key"):
-        return send_via_brevo_api(cfg["brevo_api_key"], cfg["from_email"], cfg["from_name"], recipient, subject, body_text, body_html)
+        ok, msg = send_via_brevo_api(cfg["brevo_api_key"], cfg["from_email"], cfg["from_name"], recipient, subject, body_text, body_html)
+        if ok:
+            return True, msg
+        last_api_err = msg
     if cfg.get("resend_api_key"):
-        return send_via_resend_api(cfg["resend_api_key"], cfg["from_email"], cfg["from_name"], recipient, subject, body_text, body_html)
+        ok, msg = send_via_resend_api(cfg["resend_api_key"], cfg["from_email"], cfg["from_name"], recipient, subject, body_text, body_html)
+        if ok:
+            return True, msg
+        last_api_err = msg
 
-    if not cfg["host"]:
-        return False, "Servidor SMTP no configurado (el correo queda registrado y archivado localmente)"
+    if not cfg["host"] or not cfg["password"]:
+        return False, last_api_err or "Servidor SMTP no configurado (el correo queda registrado y archivado localmente)"
 
     try:
         msg = MIMEMultipart("alternative")
@@ -694,3 +701,81 @@ Colegio San Buenaventura
     """
 
     return record_and_dispatch_email(order["id"], order["parent_email"], subject, body_text, body_html, "cambio_preparado")
+
+
+def send_backorder_arrived_email(order, fulfilled_items, base_url="http://localhost:5050/"):
+    """
+    Notifica a la familia de que una o varias prendas que estaban AGOTADAS en su pedido ya han llegado a almacén.
+    """
+    locator = order["locator"]
+    student = html.escape(str(order.get("student_name") or ""))
+    parent = html.escape(str(order.get("parent_name") or ""))
+    subject = f"¡Ya ha llegado tu prenda pendiente! [{locator}] - Colegio San Buenaventura"
+    tracking_url = f"{base_url.rstrip('/')}/?locator={locator}"
+
+    lines_txt = ""
+    lines_html = ""
+    extra_total = 0.0
+    for it in fulfilled_items:
+        qty = int(it.get("quantity") or 1)
+        sub = float(it.get("subtotal") or 0.0)
+        extra_total += sub
+        p_name = str(it.get("product_name") or "")
+        p_size = str(it.get("size") or "")
+        lines_txt += f"- {qty}x {p_name} (Talla {p_size}): {sub:.2f} €\n"
+        lines_html += f"<li style='margin-bottom:6px;'><strong>{qty}x {html.escape(p_name)}</strong> (Talla {html.escape(p_size)}) — <strong>{sub:.2f} €</strong></li>"
+
+    body_text = f"""Paz y Bien.
+
+Estimada familia de {order.get('student_name')} ({order.get('parent_name')}):
+
+¡Buenas noticias! Ya hemos recibido reposición en el almacén del colegio de las siguientes prendas que tenía pendientes (reservadas como agotadas sin cargo previo) en su pedido {locator}:
+
+{lines_txt}
+Importe de estas prendas: {extra_total:.2f} €
+
+Puede pasar a recogerlas por Portería del Colegio (C/ El Greco, 16) en horario de Lunes a Viernes de 08:00 a 18:30, indicando su localizador {locator}.
+
+Consulte su pedido en: {tracking_url}
+
+Atentamente,
+Secretaría y Almacén de Uniformes
+Colegio San Buenaventura
+"""
+
+    body_html = f"""
+    <!DOCTYPE html>
+    <html>
+    <head><meta charset="utf-8"></head>
+    <body style="font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; background-color: #f8fafc; margin: 0; padding: 20px; color: #334155;">
+        <div style="max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 12px; overflow: hidden; border: 1px solid #e2e8f0; box-shadow: 0 4px 6px rgba(0,0,0,0.05);">
+            <div style="background: linear-gradient(135deg, #002B66 0%, #005CB9 100%); padding: 24px 20px; text-align: center; border-bottom: 4px solid #F5A623;">
+                <h1 style="color: #ffffff; margin: 0; font-size: 20px; font-weight: 800;">COLEGIO SAN BUENAVENTURA</h1>
+                <p style="color: #FEEBC8; margin: 6px 0 0 0; font-size: 13px; font-weight: bold;">📦 REPOSICIÓN DISPONIBLE • PRENDAS PENDIENTES</p>
+            </div>
+            <div style="padding: 24px;">
+                <p style="font-size: 15px; margin-top: 0;"><strong>Paz y Bien.</strong></p>
+                <p style="font-size: 14px; line-height: 1.5; color: #475569;">
+                    Estimada familia de <strong>{student}</strong> ({parent}): ya tenemos disponibles en almacén las prendas que quedaron pendientes por falta de stock en su reserva <strong>{html.escape(locator)}</strong>:
+                </p>
+                <ul style="background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 8px; padding: 14px 18px 14px 32px; font-size: 13px; color: #064e3b;">
+                    {lines_html}
+                </ul>
+                <p style="font-size: 14px; font-weight: bold; color: #002B66;">
+                    Importe pendiente de estas prendas: {extra_total:.2f} €
+                </p>
+                <div style="background: #f1f5f9; border-left: 4px solid #005CB9; padding: 14px 16px; margin: 18px 0; border-radius: 6px; font-size: 13px;">
+                    <strong>Punto de recogida:</strong> Portería del Colegio (C/ El Greco, 16)<br>
+                    <strong>Horario:</strong> Lunes a Viernes de 08:00 a 18:30<br>
+                    <strong>Localizador:</strong> <span style="font-family:monospace; font-weight:bold;">{html.escape(locator)}</span>
+                </div>
+            </div>
+            <div style="background: #f8fafc; border-top: 1px solid #e2e8f0; padding: 16px; text-align: center; font-size: 11px; color: #94a3b8;">
+                Colegio San Buenaventura • Calle El Greco, 16 • Madrid • administracion@sanbuenaventura.org
+            </div>
+        </div>
+    </body>
+    </html>
+    """
+
+    return record_and_dispatch_email(order["id"], order["parent_email"], subject, body_text, body_html, "reposicion_disponible")

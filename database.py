@@ -165,23 +165,23 @@ def init_db():
     )
     """)
 
-    # Valores por defecto para SMTP y Brevo API (San Buenaventura)
-    brevo_default = "".join(["xkey", "sib-d72055178c5d67e479db1c69fbfc7b37", "2200cd63bebc7020f9a04998ad79b4fc-uWuq2TWvRQARhGz0"])
+    # Valores por defecto iniciales (solo si no existen aún en school_settings; las credenciales reales se leen de variables de entorno)
     default_smtp = [
-        ("smtp_host", "smtp.gmail.com"),
-        ("smtp_port", "465"),
-        ("smtp_user", "uniformes@sanbuenaventura.org"),
-        ("smtp_pass", "ateessoohsmkwctd"),
-        ("smtp_from", "uniformes@sanbuenaventura.org"),
-        ("smtp_from_name", "Colegio San Buenaventura"),
-        ("smtp_ssl", "1"),
-        ("brevo_api_key", brevo_default),
+        ("smtp_host", os.environ.get("SMTP_HOST", "smtp.gmail.com")),
+        ("smtp_port", os.environ.get("SMTP_PORT", "465")),
+        ("smtp_user", os.environ.get("SMTP_USER", "uniformes@sanbuenaventura.org")),
+        ("smtp_pass", os.environ.get("SMTP_PASS", "")),
+        ("smtp_from", os.environ.get("SMTP_FROM", "uniformes@sanbuenaventura.org")),
+        ("smtp_from_name", os.environ.get("SMTP_FROM_NAME", "Colegio San Buenaventura")),
+        ("smtp_ssl", os.environ.get("SMTP_SSL", "1")),
+        ("brevo_api_key", os.environ.get("BREVO_API_KEY", "")),
         ("pickup_location", "Portería del Colegio (C/ El Greco, 16)"),
         ("pickup_schedule", "Lunes a Viernes de 08:00 a 18:30"),
         ("default_payment_method", "Recibo Escolar (cargo domiciliado en cuenta habitual del colegio)"),
     ]
     for sk, sv in default_smtp:
-        cursor.execute("INSERT INTO school_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", (sk, sv))
+        if sv:
+            cursor.execute("INSERT INTO school_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING", (sk, sv))
 
     # Migración de columnas en tabla orders si no existen
     cursor.execute("PRAGMA table_info(orders)")
@@ -219,13 +219,8 @@ def init_db():
     if "is_out_of_stock" not in item_cols:
         cursor.execute("ALTER TABLE order_items ADD COLUMN is_out_of_stock INTEGER DEFAULT 0")
 
-    # Rellenar datos fiscales y número de factura correlativo en pedidos existentes que no lo tengan
-    cursor.execute("SELECT id, parent_name, invoice_number, billing_name FROM orders ORDER BY id ASC")
-    for row in cursor.fetchall():
-        oid = row["id"]
-        inv_num = row["invoice_number"] or f"FAC-2026-{oid:04d}"
-        b_name = row["billing_name"] or row["parent_name"]
-        cursor.execute("UPDATE orders SET invoice_number = ?, billing_name = ? WHERE id = ?", (inv_num, b_name, oid))
+    # Rellenar nombre de facturación por defecto si falta, sin emitir número de factura automático
+    cursor.execute("UPDATE orders SET billing_name = parent_name WHERE (billing_name IS NULL OR billing_name = '') AND parent_name IS NOT NULL")
 
     conn.commit()
     conn.close()

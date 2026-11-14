@@ -48,10 +48,14 @@ function uniformApp() {
       this.activeStage = stage;
     },
     filterByStage(stage) {
+      const findCatId = (slug, fallbackId) => {
+        const found = this.categories.find(c => c.slug === slug);
+        return found ? found.id : fallbackId;
+      };
       if (stage === 'infantil') {
-        this.selectedCategory = 1;
+        this.selectedCategory = findCatId('uniforme-infantil', 1);
       } else if (stage === 'primaria' || stage === 'secundaria') {
-        this.selectedCategory = 51;
+        this.selectedCategory = findCatId('uniforme-primaria-secundaria', 51);
       } else {
         this.selectedCategory = 'all';
       }
@@ -170,8 +174,27 @@ function uniformApp() {
     trackingLoading: false,
 
     init() {
+      this.loadCartFromStorage();
       const initialLoc = window.__INITIAL_LOCATOR__ || '';
       this.initApp(initialLoc);
+    },
+
+    loadCartFromStorage() {
+      try {
+        const saved = localStorage.getItem('csb_uniformes_cart_v1');
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed)) {
+            this.cart = parsed;
+          }
+        }
+      } catch (e) {}
+    },
+
+    saveCartToStorage() {
+      try {
+        localStorage.setItem('csb_uniformes_cart_v1', JSON.stringify(this.cart));
+      } catch (e) {}
     },
 
     initApp(initialLocator) {
@@ -372,6 +395,7 @@ function uniformApp() {
       } else {
         this.showToast(`Añadido: ${qtyToAdd}x ${product.name} (${size})` + (student ? ` [${student}]` : '') + ` - ${this.formatMoney(unitPrice * qtyToAdd)}`);
       }
+      this.saveCartToStorage();
     },
 
     get upsellSuggestions() {
@@ -397,10 +421,12 @@ function uniformApp() {
       } else {
         this.cart[index].quantity = newQty;
       }
+      this.saveCartToStorage();
     },
 
     removeCartItem(index) {
       this.cart.splice(index, 1);
+      this.saveCartToStorage();
     },
 
     get totalCartCount() {
@@ -450,6 +476,7 @@ function uniformApp() {
 
         this.confirmedOrder = result;
         this.cart = [];
+        this.saveCartToStorage();
         this.openCheckoutModal = false;
         this.openSuccessModal = true;
 
@@ -467,7 +494,18 @@ function uniformApp() {
 
     copyLocator(loc) {
       if (!loc) return;
-      navigator.clipboard.writeText(loc);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(loc).catch(() => {});
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = loc;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); } catch (e) {}
+        document.body.removeChild(ta);
+      }
       this.copiedMessage = true;
       setTimeout(() => { this.copiedMessage = false; }, 2500);
     },
@@ -640,7 +678,13 @@ function uniformApp() {
       this.packForm.studentName = '';
       this.packForm.itemSizes = {};
       pack.items.forEach(it => {
-        this.packForm.itemSizes[it.productName] = pack.defaultSize || 'T.8';
+        const prod = this.findProductByName(it.productName);
+        const def = pack.defaultSize || 'T.8';
+        if (prod && prod.sizes && prod.sizes.length > 0 && !prod.sizes.includes(def)) {
+          this.packForm.itemSizes[it.productName] = prod.sizes[0];
+        } else {
+          this.packForm.itemSizes[it.productName] = def;
+        }
       });
       this.openPackModal = true;
     },
