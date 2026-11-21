@@ -47,20 +47,36 @@ function uniformApp() {
     selectStage(stage) {
       this.activeStage = stage;
     },
-    filterByStage(stage) {
-      const findCatId = (slug, fallbackId) => {
-        const found = this.categories.find(c => c.slug === slug);
-        return found ? found.id : fallbackId;
-      };
-      if (stage === 'infantil') {
-        this.selectedCategory = findCatId('uniforme-infantil', 1);
-      } else if (stage === 'primaria' || stage === 'secundaria') {
-        this.selectedCategory = findCatId('uniforme-primaria-secundaria', 51);
-      } else {
-        this.selectedCategory = 'all';
-      }
+    selectCategoryBySlug(slug, fallbackId) {
+      const found = this.categories.find(c => c.slug === slug);
+      this.selectedCategory = found ? found.id : fallbackId;
       this.searchQuery = '';
       this.scrollToCatalog();
+    },
+    filterByLookbookMode() {
+      if (this.lookbookMode === 'infantil') {
+        this.selectCategoryBySlug('uniforme-infantil', 1);
+      } else if (this.lookbookMode === 'uniforme') {
+        this.selectCategoryBySlug('uniforme-primaria-secundaria', 51);
+      } else {
+        this.selectCategoryBySlug('chandal-primaria-secundaria', 52);
+      }
+    },
+    focusProductByQuery(query) {
+      this.selectedCategory = 'all';
+      this.searchQuery = query;
+      this.scrollToCatalog();
+    },
+    filterByStage(stage) {
+      if (stage === 'infantil') {
+        this.selectCategoryBySlug('uniforme-infantil', 1);
+      } else if (stage === 'primaria' || stage === 'secundaria') {
+        this.selectCategoryBySlug('uniforme-primaria-secundaria', 51);
+      } else {
+        this.selectedCategory = 'all';
+        this.searchQuery = '';
+        this.scrollToCatalog();
+      }
     },
 
     // Packs Escolares
@@ -151,6 +167,7 @@ function uniformApp() {
     exchangeSuccessMsg: '',
 
     // Formulario con datos de facturación completos
+    billingNameTouched: false,
     orderForm: {
       student_name: '',
       student_course: '',
@@ -360,6 +377,13 @@ function uniformApp() {
       return product.price;
     },
 
+    hasVariableSizePrices(product) {
+      if (!product || !product.size_prices) return false;
+      const vals = Object.values(product.size_prices).map(Number);
+      if (vals.length < 2) return false;
+      return new Set(vals).size > 1;
+    },
+
     addToCart(product, customSize, studentName, customQty) {
       if (!product) return;
       const size = customSize || this.selectedSizes[product.id] || (product.sizes ? product.sizes[0] : 'Única');
@@ -427,6 +451,14 @@ function uniformApp() {
     removeCartItem(index) {
       this.cart.splice(index, 1);
       this.saveCartToStorage();
+    },
+
+    clearCart() {
+      if (this.cart.length === 0) return;
+      if (!confirm('¿Vaciar todas las prendas de tu reserva actual?')) return;
+      this.cart = [];
+      this.saveCartToStorage();
+      this.showToast('Reserva vaciada.');
     },
 
     get totalCartCount() {
@@ -657,10 +689,46 @@ function uniformApp() {
       for (const it of pack.items) {
         const prod = this.findProductByName(it.productName);
         if (prod) {
-          total += this.getPriceForSize(prod, refSize) * (it.qty || 1);
+          const sz = (prod.sizes && prod.sizes.includes(refSize)) ? refSize : (prod.sizes ? prod.sizes[0] : refSize);
+          if (!this.isSizeOutOfStock(prod, sz)) {
+            total += this.getPriceForSize(prod, sz) * (it.qty || 1);
+          }
         }
       }
       return total;
+    },
+
+    calculateActivePackTotal() {
+      if (!this.activePack || !this.activePack.items) return 0;
+      let total = 0;
+      for (const it of this.activePack.items) {
+        const prod = this.findProductByName(it.productName);
+        if (prod) {
+          const sz = this.packForm.itemSizes[it.productName] || this.packForm.globalSize || (prod.sizes ? prod.sizes[0] : 'T.8');
+          if (!this.isSizeOutOfStock(prod, sz)) {
+            total += this.getPriceForSize(prod, sz) * (it.qty || 1);
+          }
+        }
+      }
+      return total;
+    },
+
+    getPackItemSizes(productName, pack) {
+      const prod = this.findProductByName(productName);
+      if (prod && prod.sizes && prod.sizes.length > 0) {
+        return prod.sizes;
+      }
+      return (pack && pack.sizes) ? pack.sizes : ['T.6', 'T.8', 'T.10', 'T.12'];
+    },
+
+    onGlobalSizeChange(newSize) {
+      this.packForm.globalSize = newSize;
+      if (this.activePack && this.activePack.items) {
+        this.activePack.items.forEach(it => {
+          const sizes = this.getPackItemSizes(it.productName, this.activePack);
+          this.packForm.itemSizes[it.productName] = sizes.includes(newSize) ? newSize : sizes[0];
+        });
+      }
     },
 
     findProductByName(name) {
@@ -693,15 +761,6 @@ function uniformApp() {
       const pack = this.schoolPacks.find(p => p.id === packId);
       if (pack) {
         this.openConfigurePackModal(pack);
-      }
-    },
-
-    onGlobalSizeChange(newSize) {
-      this.packForm.globalSize = newSize;
-      if (this.activePack && this.activePack.items) {
-        this.activePack.items.forEach(it => {
-          this.packForm.itemSizes[it.productName] = newSize;
-        });
       }
     },
 
