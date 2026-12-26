@@ -225,7 +225,10 @@ function uniformApp() {
         if (saved) {
           const parsed = JSON.parse(saved);
           if (Array.isArray(parsed)) {
-            this.cart = parsed;
+            this.cart = parsed.map((it, idx) => ({
+              ...it,
+              _uid: it._uid || ('ci-' + Date.now() + '-' + idx + '-' + Math.random().toString(36).slice(2, 7))
+            }));
           }
         }
       } catch (e) {}
@@ -273,7 +276,7 @@ function uniformApp() {
     startLookbookRotation() {
       if (this.lookbookTimer) clearInterval(this.lookbookTimer);
       this.lookbookTimer = setInterval(() => {
-        if (!this.lookbookAutoRotate) return;
+        if (!this.lookbookAutoRotate || this.openCartDrawer || this.openCheckoutModal || this.openPackModal || this.openTrackerModal || this.openRecommenderModal) return;
         const currentIdx = this.lookbookModes.indexOf(this.lookbookMode);
         const nextIdx = (currentIdx + 1) % this.lookbookModes.length;
         this.lookbookMode = this.lookbookModes[nextIdx];
@@ -425,6 +428,7 @@ function uniformApp() {
         existing.unit_price = unitPrice;
       } else {
         this.cart.push({
+          _uid: 'ci-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8),
           product_id: product.id,
           product_name: product.name,
           size: size,

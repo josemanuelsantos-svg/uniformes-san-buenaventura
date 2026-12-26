@@ -20,7 +20,7 @@
     window.__INITIAL_PRODUCTS__ = {{ products_json | safe }};
   </script>
   <!-- Lógica de aplicación -->
-  <script src="/static/js/app.js?v=6"></script>
+  <script src="/static/js/app.js?v=7"></script>
   <!-- Alpine.js -->
   <script defer src="/static/js/alpine.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1041,7 +1041,7 @@
             </div>
           </template>
 
-          <template x-for="(item, index) in cart" :key="item.product_id + '-' + item.size + '-' + (item.student_name || '') + '-' + index">
+          <template x-for="(item, index) in cart" :key="item._uid || index">
             <div class="py-4 flex gap-3 items-center" :class="item.is_out_of_stock ? 'bg-amber-50/50 -mx-5 px-5' : ''">
               <img :src="item.image_url" class="w-14 h-14 bg-slate-50 rounded-lg p-1 border border-slate-200 object-contain shrink-0">
               <div class="flex-1 min-w-0">
