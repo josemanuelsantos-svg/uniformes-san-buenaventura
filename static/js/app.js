@@ -67,6 +67,30 @@ function uniformApp() {
       this.searchQuery = query;
       this.scrollToCatalog();
     },
+    focusProductByCode(code, fallbackQuery) {
+      this.selectedCategory = 'all';
+      const prod = this.products.find(p => (p.code || '').toUpperCase() === String(code || '').toUpperCase());
+      this.searchQuery = prod ? prod.code : (fallbackQuery || code);
+      this.scrollToCatalog();
+    },
+    closeAllModals() {
+      this.openCartDrawer = false;
+      this.openCheckoutModal = false;
+      this.openSuccessModal = false;
+      this.openTrackerModal = false;
+      this.openSizeGuideModal = false;
+      this.openSizeGuide = false;
+      this.openPrivacyModal = false;
+      this.openReturnsPolicyModal = false;
+      this.openExchangeModal = false;
+      this.openPackModal = false;
+      this.openRecommenderModal = false;
+      this.activeHotspot = null;
+    },
+    openCart() {
+      this.toastMessage = '';
+      this.openCartDrawer = true;
+    },
     filterByStage(stage) {
       if (stage === 'infantil') {
         this.selectCategoryBySlug('uniforme-infantil', 1);
@@ -92,14 +116,14 @@ function uniformApp() {
         name: 'Pack Educación Infantil (3 a 5 años)',
         badge: '🧸 Etapa Infantil',
         badgeColor: 'bg-emerald-100 text-emerald-800 border-emerald-300',
-        description: 'Lote completo con babi, chándal infantil, 2 polos manga corta y pantalón corto deportivo.',
+        description: 'Lote completo de Infantil: babi oficial, chándal completo infantil, 2 camisetas m/corta y pantalón corto.',
         sizes: ['T.2', 'T.3', 'T.4', 'T.5', 'T.6'],
         defaultSize: 'T.4',
         items: [
-          { productName: 'Baby - CSB', qty: 1 },
-          { productName: 'Chándal - INFANTIL', qty: 1 },
-          { productName: 'Polo M/corta - CSB', qty: 2 },
-          { productName: 'Pantalón corto de deporte - CSB', qty: 1 }
+          { code: 'BAB-CSB', productName: 'Babi Escolar Oficial - CSB', qty: 1 },
+          { code: 'CHA-INF', productName: 'Chándal Completo Infantil - CSB', qty: 1 },
+          { code: 'CAM-MC-INF', productName: 'Camiseta de Manga Corta - INFANTIL', qty: 2 },
+          { code: 'BER-INF', productName: 'Pantalón Corto de Deporte Infantil - CSB', qty: 1 }
         ]
       },
       {
@@ -107,16 +131,15 @@ function uniformApp() {
         name: 'Pack Primaria Niña Completo',
         badge: '👧 Primaria Niña',
         badgeColor: 'bg-pink-100 text-pink-800 border-pink-300',
-        description: 'Falda de uniforme oficial, jersey de punto, 2 polos m/corta, 1 polo m/larga y chándal con camiseta.',
-        sizes: ['T.6', 'T.8', 'T.10', 'T.12'],
+        description: 'Falda oficial, jersey de punto, 2 polos m/corta y chándal completo con camiseta de deporte.',
+        sizes: ['T.8', 'T.10', 'T.12', 'T.14'],
         defaultSize: 'T.8',
         items: [
-          { productName: 'Falda uniforme - CSB', qty: 1 },
-          { productName: 'Jersey uniforme - CSB', qty: 1 },
-          { productName: 'Polo M/corta - CSB', qty: 2 },
-          { productName: 'Polo M/larga - CSB', qty: 1 },
-          { productName: 'Chándal - CSB', qty: 1 },
-          { productName: 'Camiseta de deporte - CSB', qty: 1 }
+          { code: 'FAL-CSB', productName: 'Falda uniforme - CSB', qty: 1 },
+          { code: 'JER-CSB', productName: 'Jersey uniforme - CSB', qty: 1 },
+          { code: 'POL-MC-CSB', productName: 'Polo M/corta - CSB', qty: 2 },
+          { code: 'CHA-CSB', productName: 'Chándal Completo - CSB', qty: 1 },
+          { code: 'CAM-DEP-CSB', productName: 'Camiseta de deporte - CSB', qty: 1 }
         ]
       },
       {
@@ -124,16 +147,15 @@ function uniformApp() {
         name: 'Pack Primaria Niño Completo',
         badge: '👦 Primaria Niño',
         badgeColor: 'bg-blue-100 text-blue-800 border-blue-300',
-        description: 'Pantalón de vestir largo, jersey de punto, 2 polos m/corta, 1 polo m/larga y chándal con camiseta.',
-        sizes: ['T.6', 'T.8', 'T.10', 'T.12'],
+        description: 'Pantalón de vestir largo, jersey de punto, 2 polos m/corta y chándal completo con camiseta de deporte.',
+        sizes: ['T.8', 'T.10', 'T.12', 'T.14'],
         defaultSize: 'T.8',
         items: [
-          { productName: 'Pantalón vestir largo - CSB', qty: 1 },
-          { productName: 'Jersey uniforme - CSB', qty: 1 },
-          { productName: 'Polo M/corta - CSB', qty: 2 },
-          { productName: 'Polo M/larga - CSB', qty: 1 },
-          { productName: 'Chándal - CSB', qty: 1 },
-          { productName: 'Camiseta de deporte - CSB', qty: 1 }
+          { code: 'PAN-LG-CSB', productName: 'Pantalón vestir largo - CSB', qty: 1 },
+          { code: 'JER-CSB', productName: 'Jersey uniforme - CSB', qty: 1 },
+          { code: 'POL-MC-CSB', productName: 'Polo M/corta - CSB', qty: 2 },
+          { code: 'CHA-CSB', productName: 'Chándal Completo - CSB', qty: 1 },
+          { code: 'CAM-DEP-CSB', productName: 'Camiseta de deporte - CSB', qty: 1 }
         ]
       },
       {
@@ -141,14 +163,14 @@ function uniformApp() {
         name: 'Pack Deporte y E. Física',
         badge: '🏃 Equipación Deportiva',
         badgeColor: 'bg-amber-100 text-amber-800 border-amber-300',
-        description: 'Equipación reglamentaria de deporte: chándal completo, sudadera, bermuda y 2 camisetas.',
-        sizes: ['T.6', 'T.8', 'T.10', 'T.12', 'T.14', 'T.16', 'T.18'],
+        description: 'Equipación reglamentaria de Educación Física: chándal completo, 2 camisetas técnicas, bermuda y calcetines.',
+        sizes: ['T.8', 'T.10', 'T.12', 'T.14', 'T.16', 'T.18'],
         defaultSize: 'T.10',
         items: [
-          { productName: 'Chándal - CSB', qty: 1 },
-          { productName: 'Pantalón corto de deporte - CSB', qty: 1 },
-          { productName: 'Camiseta de deporte - CSB', qty: 2 },
-          { productName: 'Sudadera de chándal - CSB', qty: 1 }
+          { code: 'CHA-CSB', productName: 'Chándal Completo - CSB', qty: 1 },
+          { code: 'BER-DEP-CSB', productName: 'Pantalón corto de deporte - CSB', qty: 1 },
+          { code: 'CAM-DEP-CSB', productName: 'Camiseta de deporte - CSB', qty: 2 },
+          { code: 'CAL-CT-CSB', productName: 'Calcetín corto azul marino - CSB', qty: 2 }
         ]
       }
     ],
@@ -178,11 +200,11 @@ function uniformApp() {
       parent_nif: '',
       billing_name: '',
       billing_address: '',
-      billing_postal_code: '28011',
-      billing_city: 'Madrid',
+      billing_postal_code: '',
+      billing_city: '',
       payment_method: 'Recibo en Plataforma Institucional del Colegio',
       notes: '',
-      rgpd_accepted: true
+      rgpd_accepted: false
     },
 
     // Tracker
@@ -425,13 +447,26 @@ function uniformApp() {
 
     get upsellSuggestions() {
       const inCartIds = new Set(this.cart.map(it => it.product_id));
-      const priorityCodes = ['POL-MC', 'CAM-DEP', 'JER-UNI', 'CHA-COM', 'CAL-LAR', 'BAB-INF'];
-      const candidates = this.products.filter(p => !inCartIds.has(p.id));
-      candidates.sort((a, b) => {
-        const idxA = priorityCodes.indexOf(a.code || '');
-        const idxB = priorityCodes.indexOf(b.code || '');
-        return (idxA === -1 ? 99 : idxA) - (idxB === -1 ? 99 : idxB);
-      });
+      const inCartProds = this.cart.map(it => this.getProductById(it.product_id)).filter(Boolean);
+      const inCartCodes = new Set(inCartProds.map(p => p.code || ''));
+      const onlyInfantil = inCartProds.length > 0 && inCartProds.every(p => p.category_id === 1 || (p.code || '').endsWith('-INF') || p.code === 'BAB-CSB');
+
+      const excludedCodes = new Set();
+      if (inCartCodes.has('CHA-CSB')) {
+        excludedCodes.add('SUD-CSB');
+        excludedCodes.add('PAN-DEP-CSB');
+      }
+      if (inCartCodes.has('CHA-INF')) {
+        excludedCodes.add('SUD-INF');
+        excludedCodes.add('PAN-INF');
+      }
+
+      const priorityCodes = onlyInfantil
+        ? ['CAL-BL-INF', 'CAM-MC-INF', 'BAB-CSB', 'BER-INF', 'CHA-INF']
+        : ['POL-MC-CSB', 'JER-CSB', 'CAM-DEP-CSB', 'CAL-LG-CSB', 'CAL-CT-CSB', 'BER-DEP-CSB', 'CHA-CSB'];
+
+      const candidates = this.products.filter(p => !inCartIds.has(p.id) && !excludedCodes.has(p.code || '') && priorityCodes.includes(p.code || ''));
+      candidates.sort((a, b) => priorityCodes.indexOf(a.code || '') - priorityCodes.indexOf(b.code || ''));
       return candidates.slice(0, 2);
     },
 
@@ -617,6 +652,15 @@ function uniformApp() {
       return c ? c.name : 'Uniformidad';
     },
 
+    getShortCategoryName(catId) {
+      const c = this.categories.find(cat => cat.id === catId);
+      if (!c) return 'Uniforme';
+      if (c.slug === 'uniforme-infantil') return 'Infantil';
+      if (c.slug === 'chandal-primaria-secundaria') return 'Deporte / Chándal';
+      if (c.slug === 'uniforme-primaria-secundaria') return 'Uniforme';
+      return c.name;
+    },
+
     getCategoryProductCount(catId) {
       if (catId === 'all') return this.products.length;
       return this.products.filter(p => p.category_id === catId).length;
@@ -635,12 +679,25 @@ function uniformApp() {
     },
 
     // ================= METODOS PACKS POR ETAPA ESCOLAR =================
+    findProductForPackItem(it) {
+      if (!it) return null;
+      if (it.code) {
+        const byCode = this.products.find(p => (p.code || '').toUpperCase() === it.code.toUpperCase());
+        if (byCode) return byCode;
+      }
+      return this.findProductByName(it.productName);
+    },
+
+    getPackItemKey(it) {
+      return it.code || it.productName;
+    },
+
     calculatePackTotal(pack) {
       if (!pack || !pack.items) return 0;
       let total = 0;
       const refSize = pack.defaultSize || 'T.8';
       for (const it of pack.items) {
-        const prod = this.findProductByName(it.productName);
+        const prod = this.findProductForPackItem(it);
         if (prod) {
           const sz = (prod.sizes && prod.sizes.includes(refSize)) ? refSize : (prod.sizes ? prod.sizes[0] : refSize);
           if (!this.isSizeOutOfStock(prod, sz)) {
@@ -655,9 +712,10 @@ function uniformApp() {
       if (!this.activePack || !this.activePack.items) return 0;
       let total = 0;
       for (const it of this.activePack.items) {
-        const prod = this.findProductByName(it.productName);
+        const prod = this.findProductForPackItem(it);
+        const key = this.getPackItemKey(it);
         if (prod) {
-          const sz = this.packForm.itemSizes[it.productName] || this.packForm.globalSize || (prod.sizes ? prod.sizes[0] : 'T.8');
+          const sz = this.packForm.itemSizes[key] || this.packForm.globalSize || (prod.sizes ? prod.sizes[0] : 'T.8');
           if (!this.isSizeOutOfStock(prod, sz)) {
             total += this.getPriceForSize(prod, sz) * (it.qty || 1);
           }
@@ -666,8 +724,8 @@ function uniformApp() {
       return total;
     },
 
-    getPackItemSizes(productName, pack) {
-      const prod = this.findProductByName(productName);
+    getPackItemSizes(it, pack) {
+      const prod = typeof it === 'object' ? this.findProductForPackItem(it) : this.findProductByName(it);
       if (prod && prod.sizes && prod.sizes.length > 0) {
         return prod.sizes;
       }
@@ -678,8 +736,9 @@ function uniformApp() {
       this.packForm.globalSize = newSize;
       if (this.activePack && this.activePack.items) {
         this.activePack.items.forEach(it => {
-          const sizes = this.getPackItemSizes(it.productName, this.activePack);
-          this.packForm.itemSizes[it.productName] = sizes.includes(newSize) ? newSize : sizes[0];
+          const key = this.getPackItemKey(it);
+          const sizes = this.getPackItemSizes(it, this.activePack);
+          this.packForm.itemSizes[key] = sizes.includes(newSize) ? newSize : sizes[0];
         });
       }
     },
@@ -695,17 +754,14 @@ function uniformApp() {
 
     openConfigurePackModal(pack) {
       this.activePack = pack;
-      this.packForm.globalSize = pack.defaultSize || 'T.8';
+      const def = pack.defaultSize || 'T.8';
+      this.packForm.globalSize = def;
       this.packForm.studentName = '';
       this.packForm.itemSizes = {};
       pack.items.forEach(it => {
-        const prod = this.findProductByName(it.productName);
-        const def = pack.defaultSize || 'T.8';
-        if (prod && prod.sizes && prod.sizes.length > 0 && !prod.sizes.includes(def)) {
-          this.packForm.itemSizes[it.productName] = prod.sizes[0];
-        } else {
-          this.packForm.itemSizes[it.productName] = def;
-        }
+        const key = this.getPackItemKey(it);
+        const sizes = this.getPackItemSizes(it, pack);
+        this.packForm.itemSizes[key] = sizes.includes(def) ? def : sizes[0];
       });
       this.openPackModal = true;
     },
@@ -723,19 +779,18 @@ function uniformApp() {
       const student = (this.packForm.studentName || '').trim();
 
       for (const it of this.activePack.items) {
-        const prod = this.findProductByName(it.productName);
+        const prod = this.findProductForPackItem(it);
+        const key = this.getPackItemKey(it);
         if (prod) {
-          const itemSize = this.packForm.itemSizes[it.productName] || this.packForm.globalSize || prod.sizes[0];
+          const itemSize = this.packForm.itemSizes[key] || this.packForm.globalSize || prod.sizes[0];
           const qty = it.qty || 1;
-          for (let i = 0; i < qty; i++) {
-            this.addToCart(prod, itemSize, student);
-            addedCount++;
-          }
+          this.addToCart(prod, itemSize, student, qty);
+          addedCount += qty;
         }
       }
 
       this.openPackModal = false;
-      this.showToast(`¡Pack añadido! ${addedCount} prendas reservadas` + (student ? ` para ${student}` : ''));
+      this.toastMessage = '';
       this.openCartDrawer = true;
     },
 

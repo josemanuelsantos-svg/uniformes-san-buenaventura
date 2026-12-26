@@ -20,7 +20,7 @@
     window.__INITIAL_PRODUCTS__ = {{ products_json | safe }};
   </script>
   <!-- Lógica de aplicación -->
-  <script src="/static/js/app.js?v=5"></script>
+  <script src="/static/js/app.js?v=6"></script>
   <!-- Alpine.js -->
   <script defer src="/static/js/alpine.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -35,11 +35,12 @@
     .scrollbar-none::-webkit-scrollbar { display: none; }
   </style>
 </head>
-<body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex flex-col"
-      x-data="uniformApp()">
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex flex-col pb-20 md:pb-0"
+      x-data="uniformApp()"
+      @keydown.escape.window="closeAllModals()">
 
   <!-- ================= TOP HEADER INSTITUCIONAL ================= -->
-  <header class="bg-white border-b border-slate-200 sticky top-0 z-40 shadow-sm">
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
     <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
       <div class="flex items-center justify-between h-16 sm:h-20">
         <!-- Brand / Logo Oficial -->
@@ -85,54 +86,44 @@
 
         <!-- Acciones en móvil y botón carrito (siempre accesible y cómodo) -->
         <div class="flex items-center gap-1.5 sm:gap-2">
-          <!-- Botón buscar pedido rápido en móvil -->
-          <button @click="openTrackerModal = true"
-                  class="md:hidden p-2 text-slate-600 hover:text-blue-900 bg-slate-100 hover:bg-slate-200 rounded-xl transition cursor-pointer"
-                  title="Consultar mi reserva">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-          </button>
-
           <!-- Botón Carrito / Reserva -->
-          <button @click="openCartDrawer = true"
+          <button @click="openCart()"
                   class="relative inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm font-semibold text-white bg-[#002B66] hover:bg-[#001D47] border border-blue-900 rounded-xl shadow-md transition cursor-pointer shrink-0">
             <svg class="w-4 h-4 sm:w-5 sm:h-5 text-amber-300 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"/></svg>
             <span class="hidden sm:inline">Mi Reserva</span>
             <span x-show="totalCartCount > 0" x-cloak
                   class="absolute -top-1.5 -right-1.5 bg-[#F5A623] text-slate-900 font-black text-[10px] sm:text-xs rounded-full h-5 min-w-[20px] px-1 flex items-center justify-center shadow"
                   x-text="totalCartCount"></span>
-            <span class="font-bold text-amber-200" x-text="formatMoney(cartTotal)"></span>
+            <span class="font-bold text-amber-200 whitespace-nowrap" x-text="formatMoney(cartTotal)"></span>
           </button>
         </div>
       </div>
     </div>
 
-    <!-- Barra de Accesos Rápidos Horizontal Móvil (solo visible en pantallas < md) -->
-    <div class="md:hidden bg-slate-100/95 border-t border-slate-200/80 px-3 py-2 overflow-x-auto scrollbar-none flex items-center gap-2 text-xs">
-      <a href="#packs-escolares" class="px-3 py-1.5 bg-amber-100 text-amber-950 font-bold rounded-lg border border-amber-300 shrink-0 whitespace-nowrap flex items-center gap-1">
+    <!-- Barra de Accesos Rápidos Móvil (4 botones equilibrados sin recorte en 390px) -->
+    <div class="md:hidden bg-slate-100/95 border-t border-slate-200/80 px-3 py-2 grid grid-cols-4 gap-1.5 text-[11px]">
+      <a href="#packs-escolares" class="py-1.5 px-2 bg-amber-100 text-amber-950 font-bold rounded-lg border border-amber-300 whitespace-nowrap flex items-center justify-center gap-1">
         <span>🎒 Packs</span>
       </a>
-      <button @click="openRecommenderModal = true" class="px-2.5 py-1.5 bg-white text-blue-900 font-semibold rounded-lg border border-slate-200 shrink-0 whitespace-nowrap flex items-center gap-1 cursor-pointer shadow-2xs">
-        <span>🎯 Recomendar</span>
+      <button @click="openRecommenderModal = true" class="py-1.5 px-2 bg-white text-blue-900 font-semibold rounded-lg border border-slate-200 whitespace-nowrap flex items-center justify-center gap-1 cursor-pointer shadow-2xs">
+        <span>🎯 Talla</span>
       </button>
-      <button @click="openSizeGuideModal = true" class="px-2.5 py-1.5 bg-white text-slate-800 font-semibold rounded-lg border border-slate-200 shrink-0 whitespace-nowrap flex items-center gap-1 cursor-pointer shadow-2xs">
-        <span>📏 Guía Tallas</span>
+      <button @click="openSizeGuideModal = true" class="py-1.5 px-2 bg-white text-slate-800 font-semibold rounded-lg border border-slate-200 whitespace-nowrap flex items-center justify-center gap-1 cursor-pointer shadow-2xs">
+        <span>📏 Guía</span>
       </button>
-      <button @click="openTrackerModal = true" class="px-2.5 py-1.5 bg-white text-slate-700 font-medium rounded-lg border border-slate-200 shrink-0 whitespace-nowrap flex items-center gap-1 cursor-pointer shadow-2xs">
-        <span>🔍 Mi Pedido</span>
+      <button @click="openTrackerModal = true" class="py-1.5 px-2 bg-white text-slate-700 font-semibold rounded-lg border border-slate-200 whitespace-nowrap flex items-center justify-center gap-1 cursor-pointer shadow-2xs">
+        <span>🔍 Pedido</span>
       </button>
-      <a href="/admin" class="px-2 py-1.5 bg-white text-slate-500 font-medium rounded-lg border border-slate-200 shrink-0 whitespace-nowrap flex items-center gap-1 ml-auto">
-        <span>🔒 Acceso</span>
-      </a>
     </div>
   </header>
 
   <!-- ================= TOP TICKER INSTITUCIONAL ================= -->
-  <div class="bg-slate-950 text-slate-300 text-[10px] sm:text-[11px] uppercase tracking-[0.18em] font-medium py-2 px-4 border-b border-white/10 text-center flex items-center justify-center gap-2 sm:gap-4 overflow-hidden">
-    <span class="font-bold text-amber-400">CURSO 2026 / 2027</span>
+  <div class="bg-slate-950 text-slate-300 text-[10px] sm:text-[11px] uppercase tracking-[0.14em] sm:tracking-[0.18em] font-medium py-2 px-3 border-b border-white/10 text-center flex items-center justify-center gap-2 sm:gap-4 overflow-hidden">
+    <span class="font-bold text-amber-400 whitespace-nowrap">CURSO 2026/2027</span>
     <span class="text-white/30">•</span>
-    <span>UNIFORMIDAD OFICIAL COLEGIO SAN BUENAVENTURA</span>
-    <span class="text-white/30 hidden sm:inline">•</span>
-    <span class="hidden sm:inline text-slate-400">RESERVA ONLINE Y RECOGIDA EN PORTERÍA</span>
+    <span class="truncate">UNIFORMIDAD OFICIAL SAN BUENAVENTURA</span>
+    <span class="text-white/30 hidden md:inline">•</span>
+    <span class="hidden md:inline text-slate-400 whitespace-nowrap">RESERVA ONLINE Y RECOGIDA EN PORTERÍA</span>
   </div>
 
   <!-- ================= HERO BANNER ESTILO ZARA LOOKBOOK ================= -->
@@ -191,93 +182,93 @@
 
           <!-- Tarjeta Editorial: Prendas de la sección activa -->
           <div class="bg-white/10 backdrop-blur-md rounded-2xl p-4 sm:p-5 border border-white/15 shadow-xl space-y-3">
-            <div class="flex items-center justify-between text-xs tracking-wider uppercase font-mono text-slate-300 border-b border-white/10 pb-2">
-              <span class="flex items-center gap-1.5 font-bold text-white">
-                <svg class="w-4 h-4 text-amber-400" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 2a1 1 0 011 1v1.323l3.954 1.582 1.599-.8a1 1 0 01.894 1.79l-1.233.616 1.738 5.42a1 1 0 01-.285 1.05A3.989 3.989 0 0115 15a3.989 3.989 0 01-2.667-1.019 1 1 0 01-.285-1.05l1.715-5.349L11 6.477V16h2a1 1 0 110 2H7a1 1 0 110-2h2V6.477L6.237 7.582l1.715 5.349a1 1 0 01-.285 1.05A3.989 3.989 0 015 15a3.989 3.989 0 01-2.667-1.019 1 1 0 01-.285-1.05l1.738-5.42-1.233-.617a1 1 0 01.894-1.788l1.599.799L9 4.323V3a1 1 0 011-1z" clip-rule="evenodd"/></svg>
-                <span x-text="lookbookMode === 'infantil' ? 'Prendas de Uniforme Infantil' : (lookbookMode === 'uniforme' ? 'Uniforme de Primaria y Secundaria' : 'Chándal de Primaria y Secundaria')"></span>
+            <div class="flex items-center justify-between gap-2 text-xs tracking-wider uppercase font-mono text-slate-300 border-b border-white/10 pb-2">
+              <span class="flex items-center gap-1.5 font-bold text-white min-w-0">
+                <svg class="w-4 h-4 text-amber-400 shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 2a1 1 0 011 1v1.323l3.954 1.582 1.599-.8a1 1 0 01.894 1.79l-1.233.616 1.738 5.42a1 1 0 01-.285 1.05A3.989 3.989 0 0115 15a3.989 3.989 0 01-2.667-1.019 1 1 0 01-.285-1.05l1.715-5.349L11 6.477V16h2a1 1 0 110 2H7a1 1 0 110-2h2V6.477L6.237 7.582l1.715 5.349a1 1 0 01-.285 1.05A3.989 3.989 0 015 15a3.989 3.989 0 01-2.667-1.019 1 1 0 01-.285-1.05l1.738-5.42-1.233-.617a1 1 0 01.894-1.788l1.599.799L9 4.323V3a1 1 0 011-1z" clip-rule="evenodd"/></svg>
+                <span class="truncate" x-text="lookbookMode === 'infantil' ? 'Uniforme Infantil' : (lookbookMode === 'uniforme' ? 'Primaria y Secundaria' : 'Chándal y Deporte')"></span>
               </span>
-              <span class="text-amber-300 font-bold" x-text="lookbookMode === 'infantil' ? 'Desde 3,00 €' : (lookbookMode === 'uniforme' ? 'Desde 2,60 €' : 'Desde 17,00 €')"></span>
+              <span class="text-amber-300 font-bold whitespace-nowrap shrink-0" x-text="lookbookMode === 'infantil' ? 'Desde 3,00 €' : (lookbookMode === 'uniforme' ? 'Desde 2,60 €' : 'Desde 17,00 €')"></span>
             </div>
 
             <!-- Prendas 1: Uniforme Infantil -->
             <div x-show="lookbookMode === 'infantil'" class="space-y-1.5 text-xs">
-              <button type="button" @click="focusProductByQuery('Baby')" class="w-full text-left flex items-center justify-between p-2 rounded-xl bg-white/5 hover:bg-white/15 transition cursor-pointer border border-white/5 group">
-                <span class="font-medium text-white flex items-center gap-2">
-                  <span class="w-2.5 h-2.5 rounded-full bg-[#F5A623]"></span>
-                  Babi escolar oficial CSB
+              <button type="button" @click="focusProductByCode('BAB-CSB', 'Babi')" class="w-full text-left flex items-center justify-between gap-2 p-2 rounded-xl bg-white/5 hover:bg-white/15 transition cursor-pointer border border-white/5 group">
+                <span class="font-medium text-white flex items-center gap-2 min-w-0">
+                  <span class="w-2.5 h-2.5 rounded-full bg-[#F5A623] shrink-0"></span>
+                  <span class="truncate">Babi escolar oficial CSB</span>
                 </span>
-                <span class="font-bold font-mono text-amber-300 flex items-center gap-1">22,00 € <span class="text-white/50 group-hover:translate-x-0.5 transition">→</span></span>
+                <span class="font-bold font-mono text-amber-300 flex items-center gap-1 whitespace-nowrap shrink-0">22,00 € <span class="text-white/50 group-hover:translate-x-0.5 transition">→</span></span>
               </button>
-              <button type="button" @click="focusProductByQuery('Chándal - INFANTIL')" class="w-full text-left flex items-center justify-between p-2 rounded-xl bg-white/5 hover:bg-white/15 transition cursor-pointer border border-white/5 group">
-                <span class="font-medium text-white flex items-center gap-2">
-                  <span class="w-2.5 h-2.5 rounded-full bg-[#1B5EBF]"></span>
-                  Chándal completo infantil (Sudadera y pantalón)
+              <button type="button" @click="focusProductByCode('CHA-INF', 'Chándal Infantil')" class="w-full text-left flex items-center justify-between gap-2 p-2 rounded-xl bg-white/5 hover:bg-white/15 transition cursor-pointer border border-white/5 group">
+                <span class="font-medium text-white flex items-center gap-2 min-w-0">
+                  <span class="w-2.5 h-2.5 rounded-full bg-[#1B5EBF] shrink-0"></span>
+                  <span class="truncate">Chándal completo infantil (Sudadera y pantalón)</span>
                 </span>
-                <span class="font-bold font-mono text-amber-300 flex items-center gap-1">46,00 € <span class="text-white/50 group-hover:translate-x-0.5 transition">→</span></span>
+                <span class="font-bold font-mono text-amber-300 flex items-center gap-1 whitespace-nowrap shrink-0">46,00 € <span class="text-white/50 group-hover:translate-x-0.5 transition">→</span></span>
               </button>
-              <button type="button" @click="focusProductByQuery('Camiseta')" class="w-full text-left flex items-center justify-between p-2 rounded-xl bg-white/5 hover:bg-white/15 transition cursor-pointer border border-white/5 group">
-                <span class="font-medium text-white flex items-center gap-2">
-                  <span class="w-2.5 h-2.5 rounded-full bg-white"></span>
-                  Camiseta de manga corta - INFANTIL
+              <button type="button" @click="focusProductByCode('CAM-MC-INF', 'Camiseta Infantil')" class="w-full text-left flex items-center justify-between gap-2 p-2 rounded-xl bg-white/5 hover:bg-white/15 transition cursor-pointer border border-white/5 group">
+                <span class="font-medium text-white flex items-center gap-2 min-w-0">
+                  <span class="w-2.5 h-2.5 rounded-full bg-white shrink-0"></span>
+                  <span class="truncate">Camiseta de manga corta - INFANTIL</span>
                 </span>
-                <span class="font-bold font-mono text-amber-300 flex items-center gap-1">17,00 € <span class="text-white/50 group-hover:translate-x-0.5 transition">→</span></span>
+                <span class="font-bold font-mono text-amber-300 flex items-center gap-1 whitespace-nowrap shrink-0">17,00 € <span class="text-white/50 group-hover:translate-x-0.5 transition">→</span></span>
               </button>
             </div>
 
             <!-- Prendas 2: Uniforme Primaria y Secundaria -->
             <div x-show="lookbookMode === 'uniforme'" class="space-y-1.5 text-xs">
-              <button type="button" @click="focusProductByQuery('Polo M/corta')" class="w-full text-left flex items-center justify-between p-2 rounded-xl bg-white/5 hover:bg-white/15 transition cursor-pointer border border-white/5 group">
-                <span class="font-medium text-white flex items-center gap-2">
-                  <span class="w-2.5 h-2.5 rounded-full bg-[#8EBEEC]"></span>
-                  Polo oficial CSB manga corta
+              <button type="button" @click="focusProductByCode('POL-MC-CSB', 'Polo M/corta')" class="w-full text-left flex items-center justify-between gap-2 p-2 rounded-xl bg-white/5 hover:bg-white/15 transition cursor-pointer border border-white/5 group">
+                <span class="font-medium text-white flex items-center gap-2 min-w-0">
+                  <span class="w-2.5 h-2.5 rounded-full bg-[#8EBEEC] shrink-0"></span>
+                  <span class="truncate">Polo oficial CSB manga corta</span>
                 </span>
-                <span class="font-bold font-mono text-amber-300 flex items-center gap-1">22,00 € <span class="text-white/50 group-hover:translate-x-0.5 transition">→</span></span>
+                <span class="font-bold font-mono text-amber-300 flex items-center gap-1 whitespace-nowrap shrink-0">22,00 € <span class="text-white/50 group-hover:translate-x-0.5 transition">→</span></span>
               </button>
-              <button type="button" @click="focusProductByQuery('Jersey')" class="w-full text-left flex items-center justify-between p-2 rounded-xl bg-white/5 hover:bg-white/15 transition cursor-pointer border border-white/5 group">
-                <span class="font-medium text-white flex items-center gap-2">
-                  <span class="w-2.5 h-2.5 rounded-full bg-[#205E86]"></span>
-                  Jersey oficial de punto cuello pico
+              <button type="button" @click="focusProductByCode('JER-CSB', 'Jersey')" class="w-full text-left flex items-center justify-between gap-2 p-2 rounded-xl bg-white/5 hover:bg-white/15 transition cursor-pointer border border-white/5 group">
+                <span class="font-medium text-white flex items-center gap-2 min-w-0">
+                  <span class="w-2.5 h-2.5 rounded-full bg-[#205E86] shrink-0"></span>
+                  <span class="truncate">Jersey oficial de punto cuello pico</span>
                 </span>
-                <span class="font-bold font-mono text-amber-300 flex items-center gap-1">34,00 € <span class="text-white/50 group-hover:translate-x-0.5 transition">→</span></span>
+                <span class="font-bold font-mono text-amber-300 flex items-center gap-1 whitespace-nowrap shrink-0">34,00 € <span class="text-white/50 group-hover:translate-x-0.5 transition">→</span></span>
               </button>
-              <button type="button" @click="focusProductByQuery('Falda')" class="w-full text-left flex items-center justify-between p-2 rounded-xl bg-white/5 hover:bg-white/15 transition cursor-pointer border border-white/5 group">
-                <span class="font-medium text-white flex items-center gap-2">
-                  <span class="w-2.5 h-2.5 rounded-full bg-slate-400"></span>
-                  Falda uniforme oficial CSB
+              <button type="button" @click="focusProductByCode('FAL-CSB', 'Falda')" class="w-full text-left flex items-center justify-between gap-2 p-2 rounded-xl bg-white/5 hover:bg-white/15 transition cursor-pointer border border-white/5 group">
+                <span class="font-medium text-white flex items-center gap-2 min-w-0">
+                  <span class="w-2.5 h-2.5 rounded-full bg-slate-400 shrink-0"></span>
+                  <span class="truncate">Falda uniforme oficial CSB</span>
                 </span>
-                <span class="font-bold font-mono text-amber-300 flex items-center gap-1">43,00 € <span class="text-white/50 group-hover:translate-x-0.5 transition">→</span></span>
+                <span class="font-bold font-mono text-amber-300 flex items-center gap-1 whitespace-nowrap shrink-0">43,00 € <span class="text-white/50 group-hover:translate-x-0.5 transition">→</span></span>
               </button>
-              <button type="button" @click="focusProductByQuery('Pantalón vestir')" class="w-full text-left flex items-center justify-between p-2 rounded-xl bg-white/5 hover:bg-white/15 transition cursor-pointer border border-white/5 group">
-                <span class="font-medium text-white flex items-center gap-2">
-                  <span class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
-                  Pantalón gris de vestir CSB
+              <button type="button" @click="focusProductByCode('PAN-LG-CSB', 'Pantalón vestir')" class="w-full text-left flex items-center justify-between gap-2 p-2 rounded-xl bg-white/5 hover:bg-white/15 transition cursor-pointer border border-white/5 group">
+                <span class="font-medium text-white flex items-center gap-2 min-w-0">
+                  <span class="w-2.5 h-2.5 rounded-full bg-slate-500 shrink-0"></span>
+                  <span class="truncate">Pantalón gris de vestir CSB</span>
                 </span>
-                <span class="font-bold font-mono text-amber-300 flex items-center gap-1">38,00 € <span class="text-white/50 group-hover:translate-x-0.5 transition">→</span></span>
+                <span class="font-bold font-mono text-amber-300 flex items-center gap-1 whitespace-nowrap shrink-0">38,00 € <span class="text-white/50 group-hover:translate-x-0.5 transition">→</span></span>
               </button>
             </div>
 
             <!-- Prendas 3: Chándal de Primaria y Secundaria -->
             <div x-show="lookbookMode === 'chandal'" class="space-y-1.5 text-xs">
-              <button type="button" @click="focusProductByQuery('Chándal - CSB')" class="w-full text-left flex items-center justify-between p-2 rounded-xl bg-white/5 hover:bg-white/15 transition cursor-pointer border border-white/5 group">
-                <span class="font-medium text-white flex items-center gap-2">
-                  <span class="w-2.5 h-2.5 rounded-full bg-[#154B98]"></span>
-                  Chándal completo oficial - CSB (Sudadera y pantalón)
+              <button type="button" @click="focusProductByCode('CHA-CSB', 'Chándal Completo')" class="w-full text-left flex items-center justify-between gap-2 p-2 rounded-xl bg-white/5 hover:bg-white/15 transition cursor-pointer border border-white/5 group">
+                <span class="font-medium text-white flex items-center gap-2 min-w-0">
+                  <span class="w-2.5 h-2.5 rounded-full bg-[#154B98] shrink-0"></span>
+                  <span class="truncate">Chándal completo oficial - CSB</span>
                 </span>
-                <span class="font-bold font-mono text-amber-300 flex items-center gap-1">54,00 € <span class="text-white/50 group-hover:translate-x-0.5 transition">→</span></span>
+                <span class="font-bold font-mono text-amber-300 flex items-center gap-1 whitespace-nowrap shrink-0">54,00 € <span class="text-white/50 group-hover:translate-x-0.5 transition">→</span></span>
               </button>
-              <button type="button" @click="focusProductByQuery('Camiseta de deporte')" class="w-full text-left flex items-center justify-between p-2 rounded-xl bg-white/5 hover:bg-white/15 transition cursor-pointer border border-white/5 group">
-                <span class="font-medium text-white flex items-center gap-2">
-                  <span class="w-2.5 h-2.5 rounded-full bg-[#1B5EBF]"></span>
-                  Camiseta técnica de deporte CSB
+              <button type="button" @click="focusProductByCode('CAM-DEP-CSB', 'Camiseta de deporte')" class="w-full text-left flex items-center justify-between gap-2 p-2 rounded-xl bg-white/5 hover:bg-white/15 transition cursor-pointer border border-white/5 group">
+                <span class="font-medium text-white flex items-center gap-2 min-w-0">
+                  <span class="w-2.5 h-2.5 rounded-full bg-[#1B5EBF] shrink-0"></span>
+                  <span class="truncate">Camiseta técnica de deporte CSB</span>
                 </span>
-                <span class="font-bold font-mono text-amber-300 flex items-center gap-1">17,00 € <span class="text-white/50 group-hover:translate-x-0.5 transition">→</span></span>
+                <span class="font-bold font-mono text-amber-300 flex items-center gap-1 whitespace-nowrap shrink-0">17,00 € <span class="text-white/50 group-hover:translate-x-0.5 transition">→</span></span>
               </button>
-              <button type="button" @click="focusProductByQuery('Pantalón corto de deporte')" class="w-full text-left flex items-center justify-between p-2 rounded-xl bg-white/5 hover:bg-white/15 transition cursor-pointer border border-white/5 group">
-                <span class="font-medium text-white flex items-center gap-2">
-                  <span class="w-2.5 h-2.5 rounded-full bg-[#005CB9]"></span>
-                  Pantalón corto de deporte oficial - CSB
+              <button type="button" @click="focusProductByCode('BER-DEP-CSB', 'Pantalón corto')" class="w-full text-left flex items-center justify-between gap-2 p-2 rounded-xl bg-white/5 hover:bg-white/15 transition cursor-pointer border border-white/5 group">
+                <span class="font-medium text-white flex items-center gap-2 min-w-0">
+                  <span class="w-2.5 h-2.5 rounded-full bg-[#005CB9] shrink-0"></span>
+                  <span class="truncate">Pantalón corto de deporte oficial - CSB</span>
                 </span>
-                <span class="font-bold font-mono text-amber-300 flex items-center gap-1">17,00 € <span class="text-white/50 group-hover:translate-x-0.5 transition">→</span></span>
+                <span class="font-bold font-mono text-amber-300 flex items-center gap-1 whitespace-nowrap shrink-0">17,00 € <span class="text-white/50 group-hover:translate-x-0.5 transition">→</span></span>
               </button>
             </div>
 
@@ -322,9 +313,9 @@
             <div class="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-slate-950/30 pointer-events-none"></div>
 
             <!-- Barra Superior Editorial dentro de la foto -->
-            <div class="absolute top-4 left-4 right-4 flex items-center justify-between text-[11px] font-mono tracking-widest uppercase text-white/90 drop-shadow-md z-20">
-              <span class="bg-black/60 backdrop-blur-md px-3 py-1 rounded-full border border-white/20 shadow">FOTOGRAFÍA REAL CSB</span>
-              <span class="bg-amber-400 text-slate-950 px-3 py-1 rounded-full font-bold shadow" x-text="lookbookMode === 'infantil' ? '01 · UNIFORME INFANTIL' : (lookbookMode === 'uniforme' ? '02 · UNIFORME DE PRIMARIA Y SECUNDARIA' : '03 · CHÁNDAL DE PRIMARIA Y SECUNDARIA')"></span>
+            <div class="absolute top-3.5 left-3.5 right-3.5 flex items-center justify-between gap-2 text-[10px] sm:text-[11px] font-mono tracking-wider uppercase text-white/90 drop-shadow-md z-20">
+              <span class="bg-black/60 backdrop-blur-md px-2.5 py-1 rounded-full border border-white/20 shadow whitespace-nowrap">FOTO REAL CSB</span>
+              <span class="bg-amber-400 text-slate-950 px-2.5 py-1 rounded-full font-bold shadow whitespace-nowrap truncate" x-text="lookbookMode === 'infantil' ? '01 · INFANTIL' : (lookbookMode === 'uniforme' ? '02 · PRIMARIA Y ESO' : '03 · DEPORTE Y CHÁNDAL')"></span>
             </div>
 
             <!-- ================= PINS INTERACTIVOS (HOTSPOTS) - UNIFORME ================= -->
@@ -375,42 +366,42 @@
             <!-- ================= PINS INTERACTIVOS (HOTSPOTS) - INFANTIL ================= -->
             <div x-show="lookbookMode === 'infantil'" class="z-20">
               <!-- Pin 1: Babi Vichy -->
-              <div class="absolute top-[48%] left-[30%] -translate-x-1/2 -translate-y-1/2">
+              <div class="absolute top-[52%] left-[44%] -translate-x-1/2 -translate-y-1/2">
                 <button @click="activeHotspot = (activeHotspot === 'babi' ? null : 'babi')"
                         class="relative flex items-center justify-center w-7 h-7 rounded-full bg-white/90 text-slate-900 shadow-xl cursor-pointer hover:scale-110 transition-transform">
                   <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
                   <span class="relative text-[11px] font-bold">+</span>
                 </button>
                 <div x-show="activeHotspot === 'babi'"
-                     class="absolute left-0 bottom-9 w-48 sm:w-52 bg-slate-900/95 backdrop-blur-md text-white p-2.5 rounded-xl shadow-2xl border border-white/20 text-xs">
-                  <p class="font-bold text-amber-300">Baby escolar oficial CSB</p>
+                     class="absolute left-1/2 -translate-x-1/2 bottom-9 w-48 sm:w-52 bg-slate-900/95 backdrop-blur-md text-white p-2.5 rounded-xl shadow-2xl border border-white/20 text-xs">
+                  <p class="font-bold text-amber-300">Babi escolar oficial CSB</p>
                   <p class="text-[11px] text-slate-300">Tejido vichy azul celeste y blanco • 22,00 €</p>
                 </div>
               </div>
 
               <!-- Pin 2: Bolsillo con Cruz Tau -->
-              <div class="absolute top-[66%] left-[20%] -translate-x-1/2 -translate-y-1/2">
+              <div class="absolute top-[64%] left-[32%] -translate-x-1/2 -translate-y-1/2">
                 <button @click="activeHotspot = (activeHotspot === 'bolsillo' ? null : 'bolsillo')"
                         class="relative flex items-center justify-center w-7 h-7 rounded-full bg-white/90 text-slate-900 shadow-xl cursor-pointer hover:scale-110 transition-transform">
                   <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
                   <span class="relative text-[11px] font-bold">+</span>
                 </button>
                 <div x-show="activeHotspot === 'bolsillo'"
-                     class="absolute left-0 bottom-9 w-48 sm:w-52 bg-slate-900/95 backdrop-blur-md text-white p-2.5 rounded-xl shadow-2xl border border-white/20 text-xs">
+                     class="absolute left-0 top-8 w-48 sm:w-52 bg-slate-900/95 backdrop-blur-md text-white p-2.5 rounded-xl shadow-2xl border border-white/20 text-xs">
                   <p class="font-bold text-amber-300">Bolsillo con Cruz Tau</p>
                   <p class="text-[11px] text-slate-300">Emblema franciscano oficial del colegio</p>
                 </div>
               </div>
 
               <!-- Pin 3: Cuello Amarillo -->
-              <div class="absolute top-[24%] left-[26%] -translate-x-1/2 -translate-y-1/2">
+              <div class="absolute top-[38%] left-[36%] -translate-x-1/2 -translate-y-1/2">
                 <button @click="activeHotspot = (activeHotspot === 'cuello' ? null : 'cuello')"
                         class="relative flex items-center justify-center w-7 h-7 rounded-full bg-white/90 text-slate-900 shadow-xl cursor-pointer hover:scale-110 transition-transform">
                   <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-yellow-400 opacity-75"></span>
                   <span class="relative text-[11px] font-bold">+</span>
                 </button>
                 <div x-show="activeHotspot === 'cuello'"
-                     class="absolute left-0 top-9 w-48 sm:w-52 bg-slate-900/95 backdrop-blur-md text-white p-2.5 rounded-xl shadow-2xl border border-white/20 text-xs">
+                     class="absolute left-0 bottom-9 w-48 sm:w-52 bg-slate-900/95 backdrop-blur-md text-white p-2.5 rounded-xl shadow-2xl border border-white/20 text-xs">
                   <p class="font-bold text-amber-300">Cuello Amarillo Infantil</p>
                   <p class="text-[11px] text-slate-300">Cuello ergonómico con cinta para colgar</p>
                 </div>
@@ -448,7 +439,7 @@
               </div>
 
               <!-- Pin 3: Pantalón Corto de Deporte -->
-              <div class="absolute top-[86%] left-[26%] -translate-x-1/2 -translate-y-1/2">
+              <div class="absolute top-[73%] left-[28%] -translate-x-1/2 -translate-y-1/2">
                 <button @click="activeHotspot = (activeHotspot === 'pantalon_corto' ? null : 'pantalon_corto')"
                         class="relative flex items-center justify-center w-7 h-7 rounded-full bg-white/90 text-slate-900 shadow-xl cursor-pointer hover:scale-110 transition-transform">
                   <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
@@ -457,7 +448,7 @@
                 <div x-show="activeHotspot === 'pantalon_corto'"
                      class="absolute left-0 bottom-9 w-48 sm:w-56 bg-slate-900/95 backdrop-blur-md text-white p-2.5 rounded-xl shadow-2xl border border-white/20 text-xs">
                   <p class="font-bold text-amber-300">Pantalón corto deporte</p>
-                  <p class="text-[11px] text-slate-300">Azul royal con franja lateral y logo CSB • 20,00 €</p>
+                  <p class="text-[11px] text-slate-300">Azul royal con franja lateral y logo CSB • 17,00 €</p>
                 </div>
               </div>
 
@@ -477,14 +468,14 @@
             </div>
 
             <!-- Barra Inferior en la foto con selector de modelo -->
-            <div class="absolute bottom-4 left-4 right-4 bg-black/75 backdrop-blur-md rounded-2xl p-3 border border-white/20 text-white flex items-center justify-between z-20">
-              <div>
-                <p class="text-xs font-bold font-serif-title uppercase tracking-wider text-amber-300" x-text="lookbookMode === 'uniforme' ? 'Uniforme Oficial Primaria / ESO' : (lookbookMode === 'infantil' ? 'Babi Oficial Educación Infantil' : 'Chándal Oficial y E. Física')"></p>
-                <p class="text-[11px] text-slate-300" x-text="lookbookMode === 'uniforme' ? 'Jersey de punto oficial, polo celeste y pantalón marengo' : (lookbookMode === 'infantil' ? 'Tejido vichy con cuello y bolsillo contrastados' : 'Camiseta de deporte con 3 franjas y pantalón reglamentario')"></p>
+            <div class="absolute bottom-3.5 left-3.5 right-3.5 bg-black/75 backdrop-blur-md rounded-2xl p-3 border border-white/20 text-white flex items-center justify-between gap-2.5 z-20">
+              <div class="min-w-0">
+                <p class="text-xs font-bold font-serif-title uppercase tracking-wider text-amber-300 truncate" x-text="lookbookMode === 'uniforme' ? 'Uniforme Oficial Primaria / ESO' : (lookbookMode === 'infantil' ? 'Babi Oficial Educación Infantil' : 'Chándal Oficial y E. Física')"></p>
+                <p class="text-[11px] text-slate-300 truncate" x-text="lookbookMode === 'uniforme' ? 'Jersey de punto oficial, polo celeste y pantalón marengo' : (lookbookMode === 'infantil' ? 'Tejido vichy con cuello y bolsillo contrastados' : 'Camiseta de deporte con 3 franjas y pantalón reglamentario')"></p>
               </div>
               <button @click="nextLookbook()"
-                      class="px-3.5 py-1.5 bg-white text-slate-950 rounded-xl text-xs font-bold hover:bg-amber-300 transition cursor-pointer flex items-center gap-1 shadow">
-                <span x-text="lookbookMode === 'uniforme' ? 'Ver Infantil →' : (lookbookMode === 'infantil' ? 'Ver Chándal →' : 'Ver Uniforme →')"></span>
+                      class="px-3 py-1.5 bg-white text-slate-950 rounded-xl text-xs font-bold hover:bg-amber-300 transition cursor-pointer flex items-center gap-1 shadow whitespace-nowrap shrink-0">
+                <span x-text="lookbookMode === 'uniforme' ? 'Infantil →' : (lookbookMode === 'infantil' ? 'Chándal →' : 'Uniforme →')"></span>
               </button>
             </div>
 
@@ -753,7 +744,7 @@
         </span>
         <span class="hidden sm:inline text-slate-300">•</span>
         <span class="inline-flex items-center gap-1 text-slate-600">
-          <span>👕</span> Babi oficial • Chándal por piezas
+          <span x-text="activeStage === 'infantil' ? '👕 Babi oficial • Chándal por piezas' : '👔 Uniforme diario • Chándal por piezas'"></span>
         </span>
       </div>
 
@@ -829,7 +820,7 @@
 
       <!-- Buscador y filtro -->
       <div class="flex items-center gap-2 shrink-0">
-        <div class="relative w-full sm:w-64">
+        <div class="relative w-full sm:w-72">
           <input type="text" x-model="searchQuery" placeholder="Buscar prenda (polo, chándal...)"
                  class="w-full pl-9 pr-8 py-2 text-xs sm:text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-800 shadow-2xs">
           <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
@@ -899,16 +890,15 @@
         <div class="p-5 flex-1 flex flex-col justify-between">
           <div>
             <div class="flex items-center justify-between gap-2 mb-1.5">
-              {% for cat in categories if cat.id == product.category_id %}
-              <span class="text-[10px] font-bold uppercase tracking-wider text-blue-900 bg-blue-50 px-2 py-0.5 rounded inline-block border border-blue-100">{{ cat.name }}</span>
-              {% endfor %}
+              <span class="text-[10px] font-bold uppercase tracking-wider text-blue-900 bg-blue-50 px-2 py-0.5 rounded inline-block border border-blue-100 whitespace-nowrap"
+                    x-text="getShortCategoryName({{ product.category_id }})"></span>
               <template x-if="isCurrentSizeOutOfStock(getProductById({{ product.id }}))">
-                <span class="text-[10px] font-extrabold text-amber-900 bg-amber-100 px-2 py-0.5 rounded-full border border-amber-300 flex items-center gap-1 shadow-2xs">
-                  <span>⚠️</span> Agotado (Reserva 0 €)
+                <span class="text-[10px] font-extrabold text-amber-900 bg-amber-100 px-2 py-0.5 rounded-full border border-amber-300 flex items-center gap-1 shadow-2xs whitespace-nowrap">
+                  <span>⚠️</span> Agotado (0 €)
                 </span>
               </template>
               <template x-if="!isCurrentSizeOutOfStock(getProductById({{ product.id }}))">
-                <span class="text-[10px] font-semibold text-emerald-700 flex items-center gap-1">
+                <span class="text-[10px] font-semibold text-emerald-700 flex items-center gap-1 whitespace-nowrap">
                   <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Disponible
                 </span>
               </template>
@@ -966,18 +956,20 @@
                 </button>
               </div>
 
-              <!-- Píldoras rápidas de talla con indicativo de agotado -->
-              <div class="flex flex-wrap gap-1.5">
+              <!-- Rejilla compacta y uniforme de tallas -->
+              <div class="grid grid-cols-5 sm:grid-cols-6 gap-1">
                 {% for sz in product.sizes %}
                 <button type="button"
                         @click="selectedSizes[{{ product.id }}] = '{{ sz }}'"
+                        :title="isSizeOutOfStock(getProductById({{ product.id }}), '{{ sz }}') ? 'Talla {{ sz }} agotada (reserva a 0 €)' : 'Talla {{ sz }}'"
                         :class="[
                           selectedSizes[{{ product.id }}] === '{{ sz }}' ? 'bg-[#002B66] text-white border-[#002B66] shadow-xs font-black ring-2 ring-blue-500/40' : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-blue-400 hover:bg-blue-50/40',
-                          isSizeOutOfStock(getProductById({{ product.id }}), '{{ sz }}') ? 'border-amber-400 bg-amber-50/70' : ''
+                          isSizeOutOfStock(getProductById({{ product.id }}), '{{ sz }}') && selectedSizes[{{ product.id }}] !== '{{ sz }}' ? 'border-amber-400 bg-amber-50/80 text-amber-900' : ''
                         ]"
-                        class="px-2.5 py-1.5 min-h-[34px] min-w-[34px] text-xs font-bold rounded-lg border transition cursor-pointer relative flex items-center justify-center gap-1">
+                        class="py-1.5 px-1 text-[11px] font-bold rounded-lg border transition cursor-pointer relative flex items-center justify-center leading-none">
                   <span>{{ sz }}</span>
-                  <span x-show="isSizeOutOfStock(getProductById({{ product.id }}), '{{ sz }}')" class="text-[9px] font-black text-amber-900 bg-amber-200 px-1 rounded leading-none">Agotada</span>
+                  <span x-show="isSizeOutOfStock(getProductById({{ product.id }}), '{{ sz }}')"
+                        class="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-amber-500 ring-1 ring-white"></span>
                 </button>
                 {% endfor %}
               </div>
@@ -1015,7 +1007,7 @@
   </main>
 
   <!-- ================= DRAWER / CARRITO DE RESERVA ================= -->
-  <div x-show="openCartDrawer" x-cloak class="relative z-50">
+  <div x-show="openCartDrawer" x-cloak class="fixed inset-0 z-50">
     <!-- Backdrop -->
     <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity" @click="openCartDrawer = false"></div>
 
@@ -1077,8 +1069,8 @@
                 </div>
 
                 <!-- Asignar a Hermano / Alumno (opcional) -->
-                <div class="mt-2 flex items-center gap-1.5 bg-slate-50 p-1 rounded-md border border-slate-200/80">
-                  <span class="text-[10px] text-slate-500 font-bold">👦 Alumno:</span>
+                <div class="mt-2 flex items-center gap-1.5 bg-slate-50 px-2 py-1 rounded-md border border-slate-200/80">
+                  <span class="text-[10px] text-slate-500 font-bold whitespace-nowrap shrink-0">👦 Alumno:</span>
                   <input type="text" x-model="item.student_name" @input="saveCartToStorage()" placeholder="Ej: Lucas (opcional si son hermanos)"
                          class="w-full text-[11px] bg-white border border-slate-200 rounded px-1.5 py-0.5 text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-700">
                 </div>
@@ -1294,7 +1286,7 @@
                   <div>
                     <label class="block font-semibold text-slate-800 mb-1">DNI / NIF / NIE</label>
                     <input type="text" x-model="orderForm.parent_nif" placeholder="Ej: 12345678Z"
-                           class="w-full p-2.5 bg-white border border-slate-300 rounded-lg font-mono uppercase text-base sm:text-sm focus:ring-2 focus:ring-blue-800">
+                           class="w-full p-2.5 bg-white border border-slate-300 rounded-lg font-mono uppercase placeholder:normal-case text-base sm:text-sm focus:ring-2 focus:ring-blue-800">
                   </div>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
@@ -1310,7 +1302,7 @@
                   </div>
                   <div>
                     <label class="block font-semibold text-slate-700 mb-1">Localidad</label>
-                    <input type="text" x-model="orderForm.billing_city" placeholder="Madrid"
+                    <input type="text" x-model="orderForm.billing_city" placeholder="Ej: Madrid"
                            class="w-full p-2.5 bg-white border border-slate-300 rounded-lg text-base sm:text-sm focus:ring-2 focus:ring-blue-800">
                   </div>
                 </div>
@@ -1351,9 +1343,9 @@
 
           <!-- Botones Envío -->
           <div class="flex items-center justify-end gap-3 pt-2">
-            <button type="button" @click="openCheckoutModal = false; openCartDrawer = true"
-                    class="px-4 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer">
-              Volver al Carrito
+            <button type="button" @click="openCheckoutModal = false; openCart()"
+                    class="px-4 py-2.5 text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-xl shadow-2xs transition cursor-pointer">
+              ← Volver al Carrito
             </button>
             <button type="submit" :disabled="submittingOrder"
                     class="px-6 py-3 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-400 text-white font-bold rounded-xl shadow-md transition flex items-center gap-2 cursor-pointer">
@@ -1459,7 +1451,7 @@
         <div class="flex gap-2 mb-6">
           <input type="text" x-model="trackerInput" placeholder="Ej: SB-2026-7841"
                  @keydown.enter="trackOrder"
-                 class="flex-1 p-3 uppercase font-mono font-bold bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-800 text-sm">
+                 class="flex-1 p-3 uppercase placeholder:normal-case font-mono font-bold bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-800 text-sm">
           <button @click="trackOrder" :disabled="trackingLoading"
                   class="px-5 py-3 bg-blue-900 hover:bg-blue-950 text-white font-bold text-xs rounded-xl shadow-sm transition flex items-center gap-1.5 cursor-pointer">
             <span x-show="!trackingLoading">Consultar</span>
@@ -1799,17 +1791,17 @@
           <div class="bg-slate-50 px-4 py-2 font-bold text-slate-700 border-b border-slate-200">
             3. Prendas incluidas en el pack y talla específica:
           </div>
-          <div class="divide-y divide-slate-100 p-3 space-y-2 max-h-48 overflow-y-auto">
-            <template x-for="it in (activePack?.items || [])" :key="it.productName">
-              <div class="flex items-center justify-between py-1 text-xs">
-                <div class="flex-1 mr-3">
+          <div class="divide-y divide-slate-100 p-3 space-y-2 max-h-52 overflow-y-auto">
+            <template x-for="it in (activePack?.items || [])" :key="it.code || it.productName">
+              <div class="flex items-center justify-between py-1 text-xs gap-2">
+                <div class="flex-1 min-w-0">
                   <span class="font-semibold text-slate-800" x-text="it.productName"></span>
-                  <span class="ml-1 text-slate-400 font-mono text-[11px]" x-text="'(' + it.qty + ' ud' + (it.qty > 1 ? 's' : '') + ')'"></span>
+                  <span class="ml-1 text-slate-400 font-mono text-[11px] whitespace-nowrap" x-text="'(' + it.qty + ' ud' + (it.qty > 1 ? 's' : '') + ')'"></span>
                 </div>
                 <div class="shrink-0 w-28">
-                  <select x-model="packForm.itemSizes[it.productName]"
+                  <select x-model="packForm.itemSizes[getPackItemKey(it)]"
                           class="w-full p-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold focus:ring-2 focus:ring-blue-800">
-                    <template x-for="sz in getPackItemSizes(it.productName, activePack)" :key="sz">
+                    <template x-for="sz in getPackItemSizes(it, activePack)" :key="sz">
                       <option :value="sz" x-text="'Talla ' + sz"></option>
                     </template>
                   </select>
@@ -2136,8 +2128,8 @@
 
   <!-- ================= BARRA FLOTANTE DE RESERVA EN MÓVIL ================= -->
   <div x-show="totalCartCount > 0 && !openCartDrawer && !openCheckoutModal && !openSuccessModal" x-cloak
-       class="md:hidden fixed bottom-3 inset-x-3 z-40">
-    <button @click="openCartDrawer = true"
+       class="md:hidden fixed bottom-3 inset-x-3 z-30">
+    <button @click="openCart()"
             class="w-full py-3 px-4 bg-[#002B66] hover:bg-[#001D47] text-white rounded-2xl shadow-2xl border border-amber-400/40 flex items-center justify-between gap-3 cursor-pointer">
       <div class="flex items-center gap-2.5">
         <span class="bg-[#F5A623] text-slate-950 font-black text-xs rounded-full h-6 min-w-[24px] px-1.5 flex items-center justify-center" x-text="totalCartCount"></span>
@@ -2151,7 +2143,7 @@
   </div>
 
   <!-- ================= NOTIFICACIÓN TOAST RÁPIDA ================= -->
-  <div x-show="toastMessage" x-cloak
+  <div x-show="toastMessage && !openCartDrawer && !openCheckoutModal" x-cloak
        class="fixed bottom-20 md:bottom-6 left-4 right-4 sm:left-auto sm:right-6 sm:max-w-md z-50 bg-[#002B66] text-white px-4 py-3 rounded-2xl shadow-xl border border-blue-900 text-xs font-semibold flex items-center gap-3 transition-transform"
        x-transition:enter="transition ease-out duration-300"
        x-transition:enter-start="opacity-0 translate-y-4"
