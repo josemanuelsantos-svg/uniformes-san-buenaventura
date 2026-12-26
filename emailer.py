@@ -779,3 +779,87 @@ Colegio San Buenaventura
     """
 
     return record_and_dispatch_email(order["id"], order["parent_email"], subject, body_text, body_html, "reposicion_disponible")
+
+
+def send_family_change_request_email(order, items, family_message, base_url="http://localhost:5050/"):
+    """
+    Envía al correo del colegio (Secretaría / Uniformes) una solicitud de corrección o cambio
+    redactada por la familia cuando ha cometido un error al hacer su reserva.
+    La familia NO puede editar el pedido directamente; el personal lo ajusta en Administración/Portería/Lotes.
+    """
+    cfg = get_smtp_config()
+    school_email = cfg.get("from_email") or "uniformes@sanbuenaventura.org"
+    locator = order["locator"]
+    student = html.escape(str(order.get("student_name") or ""))
+    course = html.escape(str(order.get("student_course") or ""))
+    parent = html.escape(str(order.get("parent_name") or ""))
+    phone = html.escape(str(order.get("parent_phone") or ""))
+    parent_email = html.escape(str(order.get("parent_email") or ""))
+    safe_msg = html.escape(str(family_message or "")).replace("\n", "<br>")
+
+    lines_txt = ""
+    lines_html = ""
+    for it in items:
+        qty = int(it.get("quantity") or 1)
+        p_name = str(it.get("product_name") or "")
+        p_size = str(it.get("size") or "")
+        lines_txt += f"- {qty}x {p_name} (Talla {p_size})\n"
+        lines_html += f"<li><strong>{qty}x {html.escape(p_name)}</strong> (Talla {html.escape(p_size)})</li>"
+
+    subject = f"Solicitud de corrección de pedido [{locator}] - {order.get('student_name', '')}"
+    admin_url = f"{base_url.rstrip('/')}/admin"
+
+    body_text = f"""SOLICITUD DE CORRECCIÓN DE RESERVA POR PARTE DE LA FAMILIA
+
+Localizador: {locator}
+Estado actual: {order.get('status')}
+Alumno/a: {order.get('student_name')} ({order.get('student_course')})
+Padre/Madre/Tutor: {order.get('parent_name')}
+Teléfono: {order.get('parent_phone')}
+Email familia: {order.get('parent_email')}
+
+MENSAJE / CAMBIO SOLICITADO POR LA FAMILIA:
+{family_message}
+
+PRENDAS ACTUALES EN LA RESERVA:
+{lines_txt}
+Para revisar o editar este pedido accede al Panel de Gestión o Sector de Lotes:
+{admin_url}
+"""
+
+    body_html = f"""
+    <!DOCTYPE html>
+    <html>
+    <head><meta charset="utf-8"></head>
+    <body style="font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; background-color: #f8fafc; margin: 0; padding: 20px; color: #334155;">
+        <div style="max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 12px; overflow: hidden; border: 1px solid #e2e8f0;">
+            <div style="background: #002B66; padding: 20px; text-align: center; border-bottom: 4px solid #F5A623;">
+                <h1 style="color: #ffffff; margin: 0; font-size: 18px; font-weight: 800;">SOLICITUD DE CORRECCIÓN DE RESERVA</h1>
+                <p style="color: #FEEBC8; margin: 6px 0 0 0; font-size: 13px; font-weight: bold;">Localizador {html.escape(locator)}</p>
+            </div>
+            <div style="padding: 22px; font-size: 14px; line-height: 1.55;">
+                <p style="margin-top:0;">Una familia ha enviado una solicitud de rectificación sobre su reserva (la familia no puede modificar el pedido por sí misma).</p>
+                <div style="background: #fffbeb; border: 1px solid #fde68a; border-left: 4px solid #f59e0b; border-radius: 8px; padding: 14px; margin: 16px 0;">
+                    <div style="font-size: 11px; text-transform: uppercase; color: #92400e; font-weight: bold; margin-bottom: 6px;">Mensaje de la familia:</div>
+                    <div style="color: #1e293b; font-size: 14px;">{safe_msg}</div>
+                </div>
+                <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px; font-size: 13px; margin-bottom: 14px;">
+                    <strong>Alumno/a:</strong> {student} ({course})<br>
+                    <strong>Tutor/a:</strong> {parent}<br>
+                    <strong>Teléfono:</strong> {phone}<br>
+                    <strong>Correo familia:</strong> <a href="mailto:{parent_email}">{parent_email}</a>
+                </div>
+                <div style="font-size: 13px;">
+                    <strong>Prendas actuales en la reserva:</strong>
+                    <ul style="margin-top:6px; padding-left:20px;">{lines_html}</ul>
+                </div>
+            </div>
+            <div style="background: #f8fafc; border-top: 1px solid #e2e8f0; padding: 14px; text-align: center; font-size: 11px; color: #64748b;">
+                Panel de Gestión de Uniformes • Colegio San Buenaventura
+            </div>
+        </div>
+    </body>
+    </html>
+    """
+
+    return record_and_dispatch_email(order["id"], school_email, subject, body_text, body_html, "solicitud_cambio_familia")

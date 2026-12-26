@@ -20,7 +20,7 @@
     window.__INITIAL_PRODUCTS__ = {{ products_json | safe }};
   </script>
   <!-- Lógica de aplicación -->
-  <script src="/static/js/app.js?v=4"></script>
+  <script src="/static/js/app.js?v=5"></script>
   <!-- Alpine.js -->
   <script defer src="/static/js/alpine.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -157,7 +157,7 @@
           </h1>
 
           <p class="text-sm sm:text-base text-blue-100/90 leading-relaxed font-light">
-            Catálogo y reserva oficial de uniformidad del Colegio San Buenaventura para el curso 2026/2027. Prendas homologadas para todas las etapas educativas con reserva online y recogida directa en portería. Cobro mediante recibo escolar.
+            Portal oficial de <strong>reserva online de uniformidad</strong> del Colegio San Buenaventura (curso 2026/2027). <strong>No se realiza ningún pago en esta web</strong>: reserva tus prendas desde casa, te preparamos la bolsa en el centro para recoger en portería habitualmente al día siguiente y el importe se carga directamente en el recibo de la plataforma institucional del colegio.
           </p>
 
           <!-- Selector de las 3 Secciones Rotatorias en Cabecera -->
@@ -494,26 +494,26 @@
       </div>
 
       <!-- 3 Pasos sencillos de reserva -->
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-12 pt-6 border-t border-white/10 text-xs sm:text-sm">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-10 pt-6 border-t border-white/10 text-xs sm:text-sm">
         <div class="flex items-center gap-3 bg-white/5 backdrop-blur-sm p-3.5 rounded-xl border border-white/10">
           <div class="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center font-bold text-white shrink-0">1</div>
           <div>
-            <p class="font-bold text-white">Elige prendas o packs por etapa</p>
-            <p class="text-slate-400 text-xs">Con guía y recomendador inteligente de tallas.</p>
+            <p class="font-bold text-white">Reserva online sin pago aquí</p>
+            <p class="text-slate-300 text-xs">Sin desplazarte para pedir ni introducir tarjetas.</p>
           </div>
         </div>
         <div class="flex items-center gap-3 bg-white/5 backdrop-blur-sm p-3.5 rounded-xl border border-white/10">
           <div class="w-8 h-8 rounded-lg bg-amber-500 flex items-center justify-center font-bold text-slate-900 shrink-0">2</div>
           <div>
-            <p class="font-bold text-white">Reserva conjunta para hermanos</p>
-            <p class="text-slate-400 text-xs">Etiquetado por hijo y resguardo con código QR.</p>
+            <p class="font-bold text-white">Bolsa lista al día siguiente</p>
+            <p class="text-slate-300 text-xs">Te avisamos por correo con tu QR cuando esté en Portería.</p>
           </div>
         </div>
         <div class="flex items-center gap-3 bg-white/5 backdrop-blur-sm p-3.5 rounded-xl border border-white/10">
           <div class="w-8 h-8 rounded-lg bg-emerald-500 flex items-center justify-center font-bold text-white shrink-0">3</div>
           <div>
-            <p class="font-bold text-white">Recogida rápida en Portería</p>
-            <p class="text-slate-400 text-xs">Te avisamos por correo cuando tu paquete esté listo.</p>
+            <p class="font-bold text-white">Solo recoger y recibo escolar</p>
+            <p class="text-slate-300 text-xs">Cargo directo en la plataforma institucional tras la entrega.</p>
           </div>
         </div>
       </div>
@@ -1146,7 +1146,7 @@
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
           </button>
           <p class="text-[11px] text-slate-500 text-center mt-2 font-medium">
-            📦 Reserva directa online. El cobro se cargará mediante recibo escolar tras la entrega en portería.
+            Sin pago online. Te preparamos la bolsa en el centro para recoger en portería y se pasa por el recibo de la plataforma institucional.
           </p>
         </div>
 
@@ -1253,67 +1253,67 @@
                        class="w-full p-2.5 bg-white border border-slate-200 rounded-lg text-base sm:text-sm focus:ring-2 focus:ring-blue-800">
               </div>
             </div>
+
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Observaciones para Portería / Almacén (Opcional)</label>
+              <input type="text" x-model="orderForm.notes" placeholder="Ej: Recogerá la abuela / Talla dudosa para probar"
+                     class="w-full p-2.5 bg-white border border-slate-200 rounded-lg text-base sm:text-sm focus:ring-2 focus:ring-blue-800">
+            </div>
           </div>
 
-          <!-- 3. Datos del Titular / Familia (Gestión de Recibo Escolar) -->
-          <div class="bg-amber-50/60 p-3.5 sm:p-4 rounded-xl border-2 border-amber-200/90 space-y-3">
-            <div class="flex items-center justify-between">
-              <h4 class="font-extrabold text-amber-950 text-xs uppercase tracking-wider flex items-center gap-1.5">
-                <span>📋 3. Datos del Titular / Familia (Recibo Escolar)</span>
-              </h4>
-              <span class="text-[10px] font-bold bg-white text-amber-900 px-2 py-0.5 rounded border border-amber-300">Gestión Escolar</span>
-            </div>
-            <p class="text-[11px] text-amber-900/90 leading-relaxed">
-              Estos datos se utilizarán para la identificación de la reserva y la gestión del recibo escolar tras la entrega de las prendas.
-            </p>
-
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div class="sm:col-span-2">
-                <label class="block font-semibold text-slate-800 mb-1">Nombre Completo del Titular *</label>
-                <input type="text" x-model="orderForm.billing_name" @input="billingNameTouched = true" required placeholder="Nombre completo del padre, madre o tutor"
-                       class="w-full p-2.5 bg-white border border-slate-300 rounded-lg text-base sm:text-sm focus:ring-2 focus:ring-blue-800">
-              </div>
-              <div>
-                <label class="block font-semibold text-slate-800 mb-1">DNI / NIF / NIE *</label>
-                <input type="text" x-model="orderForm.parent_nif" required placeholder="Ej: 12345678Z"
-                       class="w-full p-2.5 bg-white border border-slate-300 rounded-lg font-mono uppercase text-base sm:text-sm focus:ring-2 focus:ring-blue-800">
+          <!-- 3. Aviso de Cobro por Plataforma Institucional + Datos Fiscales Opcionales -->
+          <div class="bg-amber-50/70 p-3.5 sm:p-4 rounded-xl border border-amber-200 space-y-3">
+            <div class="flex items-start gap-2.5">
+              <span class="text-lg shrink-0">🏦</span>
+              <div class="text-xs leading-relaxed">
+                <p class="font-bold text-slate-900">Reserva sin pago online • Cargo por Plataforma Institucional</p>
+                <p class="text-[11px] text-slate-600 mt-0.5">
+                  No se cobra nada en esta web. Prepararemos tu bolsa para recoger en Portería (habitualmente al día siguiente tras el aviso por correo) y el colegio pasará el cargo por el recibo habitual de la plataforma institucional.
+                </p>
               </div>
             </div>
+            <input type="hidden" x-model="orderForm.payment_method">
 
-            <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
-              <div class="sm:col-span-2">
-                <label class="block font-semibold text-slate-700 mb-1">Dirección (Calle, Nº, Piso) *</label>
-                <input type="text" x-model="orderForm.billing_address" required placeholder="Ej: C/ Mayor 14, 3º B"
-                       class="w-full p-2.5 bg-white border border-slate-300 rounded-lg text-base sm:text-sm focus:ring-2 focus:ring-blue-800">
-              </div>
-              <div>
-                <label class="block font-semibold text-slate-700 mb-1">Código Postal *</label>
-                <input type="text" x-model="orderForm.billing_postal_code" required placeholder="Ej: 28019"
-                       class="w-full p-2.5 bg-white border border-slate-300 rounded-lg font-mono text-base sm:text-sm focus:ring-2 focus:ring-blue-800">
-              </div>
-              <div>
-                <label class="block font-semibold text-slate-700 mb-1">Localidad / Ciudad *</label>
-                <input type="text" x-model="orderForm.billing_city" required placeholder="Madrid"
-                       class="w-full p-2.5 bg-white border border-slate-300 rounded-lg text-base sm:text-sm focus:ring-2 focus:ring-blue-800">
-              </div>
-            </div>
+            <div class="pt-2 border-t border-amber-200/70">
+              <button type="button" @click="showOptionalBilling = !showOptionalBilling"
+                      class="w-full flex items-center justify-between text-xs font-bold text-[#002B66] hover:text-blue-950 cursor-pointer">
+                <span>Datos fiscales adicionales para factura (Opcional)</span>
+                <span class="text-[11px] text-amber-800" x-text="showOptionalBilling ? '▲ Ocultar' : '▼ Completar (solo si necesitas factura)'"></span>
+              </button>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-              <div>
-                <label class="block font-semibold text-slate-800 mb-1">Modalidad de Cobro *</label>
-                <div class="p-2.5 bg-amber-50/80 border border-amber-300 rounded-lg text-xs text-amber-950 font-semibold flex items-center gap-2">
-                  <span class="text-base shrink-0">🏦</span>
+              <div x-show="showOptionalBilling" x-cloak class="mt-3 space-y-3">
+                <p class="text-[11px] text-slate-500">
+                  La factura oficial solo puede ser emitida por Administración tras la entrega. Si necesitas que figure un NIF o domicilio distinto al de tu ficha escolar, indícalo aquí:
+                </p>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div class="sm:col-span-2">
+                    <label class="block font-semibold text-slate-800 mb-1">Nombre Completo del Titular</label>
+                    <input type="text" x-model="orderForm.billing_name" @input="billingNameTouched = true" placeholder="Nombre completo del padre, madre o tutor"
+                           class="w-full p-2.5 bg-white border border-slate-300 rounded-lg text-base sm:text-sm focus:ring-2 focus:ring-blue-800">
+                  </div>
                   <div>
-                    <span class="block text-slate-900 font-bold">Recibo Escolar (Directo en cuenta)</span>
-                    <span class="text-[11px] text-slate-600 font-normal">Se cargará en el recibo mensual del centro tras la entrega. No se abona nada al retirar en portería.</span>
+                    <label class="block font-semibold text-slate-800 mb-1">DNI / NIF / NIE</label>
+                    <input type="text" x-model="orderForm.parent_nif" placeholder="Ej: 12345678Z"
+                           class="w-full p-2.5 bg-white border border-slate-300 rounded-lg font-mono uppercase text-base sm:text-sm focus:ring-2 focus:ring-blue-800">
                   </div>
                 </div>
-                <input type="hidden" x-model="orderForm.payment_method">
-              </div>
-              <div>
-                <label class="block font-semibold text-slate-700 mb-1">Observaciones (Opcional)</label>
-                <input type="text" x-model="orderForm.notes" placeholder="Ej: Recogerá la abuela / Talla dudosa"
-                       class="w-full p-2.5 bg-white border border-slate-300 rounded-lg text-base sm:text-sm focus:ring-2 focus:ring-blue-800">
+                <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                  <div class="sm:col-span-2">
+                    <label class="block font-semibold text-slate-700 mb-1">Dirección</label>
+                    <input type="text" x-model="orderForm.billing_address" placeholder="Ej: C/ Mayor 14, 3º B"
+                           class="w-full p-2.5 bg-white border border-slate-300 rounded-lg text-base sm:text-sm focus:ring-2 focus:ring-blue-800">
+                  </div>
+                  <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Código Postal</label>
+                    <input type="text" x-model="orderForm.billing_postal_code" placeholder="Ej: 28011"
+                           class="w-full p-2.5 bg-white border border-slate-300 rounded-lg font-mono text-base sm:text-sm focus:ring-2 focus:ring-blue-800">
+                  </div>
+                  <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Localidad</label>
+                    <input type="text" x-model="orderForm.billing_city" placeholder="Madrid"
+                           class="w-full p-2.5 bg-white border border-slate-300 rounded-lg text-base sm:text-sm focus:ring-2 focus:ring-blue-800">
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -1499,12 +1499,21 @@
                 </div>
               </template>
 
+              <!-- Banner si está en trámite (entrega habitual al día siguiente) -->
+              <div x-show="trackedOrder.order.status === 'Pendiente' || trackedOrder.order.status === 'En preparación'" class="p-3.5 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-950 flex items-start gap-3 mb-4">
+                <span class="text-lg shrink-0">📦</span>
+                <div>
+                  <p class="font-bold">Estamos preparando tu bolsa en el colegio</p>
+                  <p class="text-blue-900/90 mt-0.5 leading-snug">Habitualmente tu pedido estará listo para recoger en Portería al día siguiente lectivo. Te enviaremos un correo en cuanto pase a <strong>Listo para recoger</strong>.</p>
+                </div>
+              </div>
+
               <!-- Banner si está listo para recoger -->
               <div x-show="trackedOrder.order.status === 'Listo para recoger'" class="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-900 flex items-center gap-3 mb-4">
                 <svg class="w-6 h-6 text-emerald-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                 <div>
-                  <p class="font-bold">¡Tu uniforme ya está preparado!</p>
-                  <p class="text-emerald-800">Puedes pasar a recogerlo por la conserjería del colegio en horario escolar.</p>
+                  <p class="font-bold">¡Tu bolsa ya está lista para recoger!</p>
+                  <p class="text-emerald-800">Puedes pasar por Portería (C/ El Greco, 16 • L-V de 08:00 a 18:30) mostrando tu QR o localizador.</p>
                 </div>
               </div>
 
@@ -1545,14 +1554,15 @@
               <div class="bg-slate-50 px-4 py-2 font-bold text-slate-700 border-b border-slate-200">Prendas Reservadas</div>
               <div class="divide-y divide-slate-100 p-2">
                 <template x-for="item in trackedOrder.items" :key="item.id">
-                  <div class="flex items-center justify-between py-2 px-2">
-                    <div>
+                  <div class="flex items-center justify-between py-2 px-2 gap-2" :class="item.is_out_of_stock == 1 ? 'bg-amber-50/70 rounded-lg' : ''">
+                    <div class="flex flex-wrap items-center gap-1.5">
                       <span class="font-bold text-slate-900" x-text="item.product_name"></span>
-                      <span class="ml-2 bg-slate-100 px-2 py-0.5 rounded text-[10px] font-mono text-slate-600" x-text="'Talla ' + item.size"></span>
+                      <span class="bg-slate-100 px-2 py-0.5 rounded text-[10px] font-mono text-slate-600" x-text="'Talla ' + item.size"></span>
+                      <span x-show="item.is_out_of_stock == 1" class="bg-amber-200 text-amber-950 px-1.5 py-0.5 rounded text-[10px] font-black">⚠️ Agotada (0 € · Pendiente reposición)</span>
                     </div>
-                    <div class="text-right">
+                    <div class="text-right shrink-0">
                       <span class="text-slate-500" x-text="item.quantity + ' ud(s).' "></span>
-                      <span class="font-bold text-slate-900 ml-2" x-text="formatMoney(item.subtotal)"></span>
+                      <span class="font-bold ml-2" :class="item.is_out_of_stock == 1 ? 'text-amber-800' : 'text-slate-900'" x-text="formatMoney(item.subtotal)"></span>
                     </div>
                   </div>
                 </template>
@@ -1572,17 +1582,68 @@
               </a>
 
               <!-- Información de Cambios y Devoluciones Presenciales -->
-              <div class="p-3.5 bg-amber-50/90 border-2 border-amber-200 rounded-xl space-y-1.5 text-xs text-amber-950">
+              <div class="p-3.5 bg-amber-50/90 border border-amber-200 rounded-xl space-y-1.5 text-xs text-amber-950">
                 <div class="flex items-center gap-2 font-bold text-amber-900">
                   <span class="text-base">🏢</span>
-                  <span class="uppercase tracking-wider text-[11px]">Cambios de Talla y Devoluciones Presenciales</span>
+                  <span class="uppercase tracking-wider text-[11px]">Cambios y Devoluciones (Solo en Portería)</span>
                 </div>
                 <p class="text-[11px] text-amber-900/90 leading-relaxed">
-                  Para cambiar una talla o devolver una prenda (por ejemplo, prendas pedidas para prueba en casa), <strong>debe traer la prenda directamente a portería del colegio</strong> e indicar la prenda por la que necesita cambiarla o devolverla.
+                  Las devoluciones y cambios de prenda se gestionan <strong>únicamente de forma presencial llevando la prenda a Portería del colegio</strong>. El personal del centro registrará la devolución o cambio en el sistema al instante.
                 </p>
-                <div class="text-[11px] text-amber-950 font-semibold bg-white p-2.5 rounded-lg border border-amber-300/70 flex items-start gap-2 shadow-2xs">
-                  <span class="text-emerald-700 font-bold text-base leading-none">✓</span>
-                  <span>El personal de portería / centro <strong>modificará su pedido en el sistema al instante</strong>, descontando la prenda devuelta (para que no se facture en el recibo escolar) o canjeando la nueva talla.</span>
+              </div>
+
+              <!-- Solicitar Rectificación por Correo si hubo un error en el pedido -->
+              <div class="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2.5 text-xs">
+                <div class="flex items-center justify-between gap-2">
+                  <div>
+                    <p class="font-bold text-slate-800">✉️ ¿Cometiste un error al hacer la reserva?</p>
+                    <p class="text-[11px] text-slate-500 mt-0.5">Una vez confirmado el pedido no puede editarse online, pero puedes enviar un correo al centro solicitando la corrección.</p>
+                  </div>
+                  <button type="button" @click="showChangeRequestBox = !showChangeRequestBox"
+                          class="px-3 py-1.5 bg-white hover:bg-blue-50 text-[#002B66] border border-slate-300 rounded-lg font-bold text-[11px] shrink-0 cursor-pointer transition">
+                    <span x-text="showChangeRequestBox ? 'Cerrar' : 'Enviar aviso'"></span>
+                  </button>
+                </div>
+
+                <form x-show="showChangeRequestBox" x-cloak @submit.prevent="submitChangeRequest()" class="space-y-2.5 pt-2 border-t border-slate-200">
+                  <div>
+                    <label class="block text-[11px] font-bold text-slate-700 mb-1">Tu correo electrónico (el mismo con el que hiciste la reserva) *</label>
+                    <input type="email" x-model="changeRequestEmail" required placeholder="tu-correo@ejemplo.com"
+                           class="w-full p-2 bg-white border border-slate-300 rounded-lg text-xs focus:ring-2 focus:ring-blue-800">
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-bold text-slate-700 mb-1">¿Qué cambio o corrección necesitas? *</label>
+                    <textarea x-model="changeRequestMessage" rows="3" required placeholder="Ej: Me equivoqué en la talla del polo, necesito T.10 en lugar de T.8..."
+                              class="w-full p-2 bg-white border border-slate-300 rounded-lg text-xs focus:ring-2 focus:ring-blue-800"></textarea>
+                  </div>
+                  <div x-show="changeRequestError" class="p-2 bg-red-50 text-red-700 rounded-lg text-[11px] font-semibold" x-text="changeRequestError"></div>
+                  <div x-show="changeRequestSuccess" class="p-2 bg-emerald-50 text-emerald-800 rounded-lg text-[11px] font-semibold" x-text="changeRequestSuccess"></div>
+                  <div class="flex items-center justify-between gap-2">
+                    <a :href="'mailto:uniformes@sanbuenaventura.org?subject=' + encodeURIComponent('Corrección pedido ' + trackedOrder.order.locator)"
+                       class="text-[11px] text-slate-500 hover:text-blue-900 underline">
+                      O abrir en tu app de correo
+                    </a>
+                    <button type="submit" :disabled="submittingChangeRequest"
+                            class="px-4 py-2 bg-[#002B66] hover:bg-[#001D47] disabled:opacity-50 text-white font-bold text-xs rounded-xl cursor-pointer transition">
+                      <span x-text="submittingChangeRequest ? 'Enviando...' : 'Enviar solicitud al centro'"></span>
+                    </button>
+                  </div>
+                </form>
+              </div>
+
+              <!-- Historial Cronológico Fidedigno del Pedido -->
+              <div x-show="trackedOrder.history && trackedOrder.history.length > 0" class="p-3.5 bg-white border border-slate-200 rounded-xl space-y-2 text-xs">
+                <h5 class="text-[11px] font-bold text-slate-600 uppercase tracking-wider">Historial de Seguimiento</h5>
+                <div class="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+                  <template x-for="h in trackedOrder.history" :key="h.id">
+                    <div class="flex items-start gap-2 text-[11px] pb-1.5 border-b border-slate-100 last:border-0">
+                      <span class="font-mono text-[10px] text-slate-400 shrink-0 mt-0.5" x-text="(h.timestamp || '').slice(0, 16)"></span>
+                      <div class="min-w-0">
+                        <span class="font-bold text-[#002B66]" x-text="h.status"></span>
+                        <span class="text-slate-600" x-text="' — ' + h.comment"></span>
+                      </div>
+                    </div>
+                  </template>
                 </div>
               </div>
             </div>

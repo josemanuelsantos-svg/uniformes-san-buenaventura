@@ -158,15 +158,16 @@ function uniformApp() {
     recommenderAge: 7,
     recommenderGarmentType: 'superior',
 
-    // Solicitud de cambio
-    exchangeItems: {},
-    exchangeReason: 'Talla pequeña (necesito una talla más grande)',
-    exchangeNotes: '',
-    submittingExchange: false,
-    exchangeErrorMsg: '',
-    exchangeSuccessMsg: '',
+    // Solicitud de corrección por correo (la familia no puede editar el pedido directamente)
+    showChangeRequestBox: false,
+    changeRequestEmail: '',
+    changeRequestMessage: '',
+    submittingChangeRequest: false,
+    changeRequestError: '',
+    changeRequestSuccess: '',
 
-    // Formulario con datos de facturación completos
+    // Formulario de reserva (datos fiscales opcionales y plegados por defecto)
+    showOptionalBilling: false,
     billingNameTouched: false,
     orderForm: {
       student_name: '',
@@ -179,7 +180,7 @@ function uniformApp() {
       billing_address: '',
       billing_postal_code: '28011',
       billing_city: 'Madrid',
-      payment_method: 'Recibo Escolar (cargo domiciliado en cuenta del colegio)',
+      payment_method: 'Recibo en Plataforma Institucional del Colegio',
       notes: '',
       rgpd_accepted: true
     },
@@ -555,27 +556,48 @@ function uniformApp() {
           throw new Error(data.error || 'Reserva no encontrada');
         }
         this.trackedOrder = data;
-        this.exchangeItems = {};
-        if (data.items) {
-          data.items.forEach(it => {
-            const availSizes = this.getProductSizes(it.product_name);
-            const nextSize = availSizes.find(s => s !== it.size) || it.size;
-            this.exchangeItems[it.id] = {
-              item_id: it.id,
-              product_name: it.product_name,
-              current_size: it.size,
-              unit_price: it.unit_price,
-              quantity: it.quantity,
-              selected: false,
-              action: 'cambiar',
-              new_size: nextSize
-            };
-          });
-        }
+        this.showChangeRequestBox = false;
+        this.changeRequestEmail = '';
+        this.changeRequestMessage = '';
+        this.changeRequestError = '';
+        this.changeRequestSuccess = '';
       } catch (err) {
         this.trackerError = err.message;
       } finally {
         this.trackingLoading = false;
+      }
+    },
+
+    async submitChangeRequest() {
+      if (!this.trackedOrder || !this.trackedOrder.order) return;
+      this.changeRequestError = '';
+      this.changeRequestSuccess = '';
+      if (!this.changeRequestMessage || this.changeRequestMessage.trim().length < 5) {
+        this.changeRequestError = 'Por favor, indica claramente qué prenda, talla o dato necesitas corregir.';
+        return;
+      }
+      this.submittingChangeRequest = true;
+      try {
+        const res = await fetch(`/api/orders/${encodeURIComponent(this.trackedOrder.order.locator)}/request-change`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            sender_email: (this.changeRequestEmail || '').trim(),
+            message: this.changeRequestMessage.trim()
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || 'No se pudo enviar tu solicitud.');
+        }
+        this.changeRequestSuccess = data.message;
+        this.changeRequestMessage = '';
+        this.showToast('✉️ Solicitud de corrección enviada al colegio');
+        await this.trackOrder();
+      } catch (e) {
+        this.changeRequestError = e.message;
+      } finally {
+        this.submittingChangeRequest = false;
       }
     },
 
@@ -604,81 +626,12 @@ function uniformApp() {
       return Number(val || 0).toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
     },
 
-    openExchangeModalForOrder() {
-      if (!this.trackedOrder || !this.trackedOrder.items) return;
-      this.exchangeItems = {};
-      this.exchangeErrorMsg = '';
-      this.exchangeSuccessMsg = '';
-      this.trackedOrder.items.forEach(it => {
-        const availSizes = this.getProductSizes(it.product_name);
-        const nextSize = availSizes.find(s => s !== it.size) || it.size;
-        this.exchangeItems[it.id] = {
-          item_id: it.id,
-          product_name: it.product_name,
-          current_size: it.size,
-          unit_price: it.unit_price,
-          quantity: it.quantity,
-          selected: false,
-          action: 'cambiar',
-          new_size: nextSize
-        };
-      });
-      this.openExchangeModal = true;
-    },
-
     getProductSizes(productName) {
       const prod = this.products.find(p => p.name.trim().toLowerCase() === (productName || '').trim().toLowerCase());
       if (prod && prod.sizes && prod.sizes.length > 0) {
         return prod.sizes;
       }
       return ['T.2', 'T.3', 'T.4', 'T.5', 'T.6', 'T.8', 'T.10', 'T.12', 'T.14', 'T.16', 'T.18', 'T.20'];
-    },
-
-    async submitExchange() {
-      this.exchangeErrorMsg = '';
-      this.exchangeSuccessMsg = '';
-      const selectedList = Object.values(this.exchangeItems).filter(i => i.selected);
-      if (selectedList.length === 0) {
-        this.exchangeErrorMsg = 'Por favor, marque al menos una prenda para el cambio o devolución.';
-        return;
-      }
-
-      this.submittingExchange = true;
-      try {
-        const hasDevolucion = selectedList.some(i => i.action === 'devolver');
-        const hasCambio = selectedList.some(i => i.action === 'cambiar');
-        const request_type = (hasDevolucion && hasCambio) ? 'mixto' : (hasDevolucion ? 'devolucion' : 'cambio_talla');
-
-        const payload = {
-          items: selectedList,
-          request_type: request_type,
-          reason: this.exchangeReason,
-          family_notes: this.exchangeNotes
-        };
-
-        const res = await fetch(`/api/orders/${encodeURIComponent(this.trackedOrder.order.locator)}/returns`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
-
-        const data = await res.json();
-        if (!res.ok) {
-          throw new Error(data.error || 'Error registrando la solicitud.');
-        }
-
-        this.exchangeSuccessMsg = data.message;
-        this.showToast('Solicitud registrada con éxito (' + data.ticket_code + ')');
-        setTimeout(() => {
-          this.openExchangeModal = false;
-          this.trackOrder(); // Refresca los datos en pantalla
-        }, 1800);
-
-      } catch (e) {
-        this.exchangeErrorMsg = e.message;
-      } finally {
-        this.submittingExchange = false;
-      }
     },
 
     // ================= METODOS PACKS POR ETAPA ESCOLAR =================

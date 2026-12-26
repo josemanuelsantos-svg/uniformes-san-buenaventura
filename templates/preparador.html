@@ -20,6 +20,9 @@
       main { padding: 0 !important; max-width: 100% !important; }
     }
   </style>
+  <script>
+    window.PREP_ROLE = {{ current_role | tojson }};
+  </script>
 </head>
 <body class="h-full flex flex-col font-sans text-slate-800 antialiased" x-data="preparadorApp()">
 
@@ -293,9 +296,15 @@
               <!-- ================= LISTA DE PRENDAS DEL LOTE ================= -->
               <div class="p-4 sm:p-5 space-y-2.5">
                 
-                <div class="text-xs uppercase tracking-wider font-bold text-slate-500 mb-1 flex items-center justify-between">
+                <div class="text-xs uppercase tracking-wider font-bold text-slate-500 mb-1 flex flex-wrap items-center justify-between gap-2">
                   <span>Prendas de este lote (<span x-text="order.items.length"></span>)</span>
-                  <span class="text-[11px] font-bold text-[#002B66]" x-text="getPreparedPercent(order) + '% en bolsa'"></span>
+                  <div class="flex items-center gap-2">
+                    <span class="text-[11px] font-bold text-[#002B66]" x-text="getPreparedPercent(order) + '% en bolsa'"></span>
+                    <button x-show="userRole !== 'viewer'" @click="openAddItemModal(order)"
+                            class="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-[#002B66] border border-blue-200 rounded-lg text-[11px] font-extrabold normal-case tracking-normal cursor-pointer transition">
+                      + Añadir prenda
+                    </button>
+                  </div>
                 </div>
                 <!-- Barra de progreso visual del lote -->
                 <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden mb-3">
@@ -342,13 +351,13 @@
                       </div>
 
                       <!-- Botones Rápidos por Prenda -->
-                      <div class="flex items-center gap-1.5 shrink-0">
+                      <div class="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
                         <template x-if="item.is_out_of_stock == 1">
-                          <span class="px-3 py-2 rounded-xl text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                          <span class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
                             Pendiente proveedor
                           </span>
                         </template>
-                        <template x-if="item.is_out_of_stock != 1">
+                        <template x-if="item.is_out_of_stock != 1 && userRole !== 'viewer'">
                           <div class="flex items-center gap-1.5">
                             <!-- Botón Metido en Bolsa (Toggle) -->
                             <button @click="toggleItemField(order.id, item.id, 'is_prepared', item.is_prepared == 1 ? 0 : 1)"
@@ -366,6 +375,11 @@
                             </button>
                           </div>
                         </template>
+                        <button x-show="userRole !== 'viewer'" @click="openEditItemModal(order, item)"
+                                class="px-2.5 py-2 bg-white hover:bg-blue-50 text-blue-900 border border-blue-200 rounded-xl text-xs font-bold transition cursor-pointer"
+                                title="Editar talla, prenda, cantidad o quitar/devolver">
+                          ✏️
+                        </button>
                       </div>
 
                     </div>
@@ -386,13 +400,13 @@
                 <div class="flex flex-wrap items-center justify-end gap-2 w-full sm:w-auto">
                   
                   <!-- Botón: Falta Alguna Prenda -->
-                  <button @click="setOrderStatus(order.id, 'Falta de stock', true)"
+                  <button x-show="userRole !== 'viewer'" @click="setOrderStatus(order.id, 'Falta de stock', true)"
                           class="flex-1 sm:flex-none px-4 py-2.5 bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs">
                     <span>⚠️ Falta Alguna Prenda</span>
                   </button>
 
                   <!-- Botón Principal Verde: Lote Preparado y Listo (se pliega automáticamente) -->
-                  <button @click="setOrderStatus(order.id, 'Listo para recoger', false)"
+                  <button x-show="userRole !== 'viewer'" @click="setOrderStatus(order.id, 'Listo para recoger', false)"
                           class="flex-1 sm:flex-none px-6 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs sm:text-sm font-black transition flex items-center justify-center gap-2 shadow-md hover:scale-102 cursor-pointer">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"/></svg>
                     <span>✅ ¡LOTE PREPARADO Y LISTO!</span>
@@ -492,14 +506,129 @@
 
   </main>
 
+  <!-- ================= MODAL EDITAR PRENDA DEL LOTE ================= -->
+  <div x-show="editModalOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+    <div class="bg-white rounded-3xl shadow-2xl max-w-md w-full p-5 sm:p-6 space-y-4 border border-slate-200" @click.away="editModalOpen = false">
+      <div class="flex items-start justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h3 class="font-black text-base text-[#002B66]">✏️ Editar Prenda del Pedido</h3>
+          <p class="text-xs text-slate-500 mt-0.5" x-text="(editOrder?.locator || '') + ' • ' + (editItem?.product_name || '')"></p>
+        </div>
+        <button @click="editModalOpen = false" class="text-slate-400 hover:text-slate-600 p-1 cursor-pointer">✕</button>
+      </div>
+
+      <div class="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-xl text-xs font-bold">
+        <button type="button" @click="editMode = 'exchange'" :class="editMode === 'exchange' ? 'bg-white text-[#002B66] shadow-xs' : 'text-slate-600'" class="py-2 rounded-lg cursor-pointer">Cambiar</button>
+        <button type="button" @click="editMode = 'update_qty'" :class="editMode === 'update_qty' ? 'bg-white text-[#002B66] shadow-xs' : 'text-slate-600'" class="py-2 rounded-lg cursor-pointer">Cantidad</button>
+        <button type="button" @click="editMode = 'return'" :class="editMode === 'return' ? 'bg-white text-rose-700 shadow-xs' : 'text-slate-600'" class="py-2 rounded-lg cursor-pointer">Devolver</button>
+      </div>
+
+      <div class="space-y-3 text-xs">
+        <template x-if="editMode === 'exchange'">
+          <div class="space-y-3">
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Prenda:</label>
+              <select x-model="editForm.product_id" @change="onEditProductChange()" class="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl font-semibold">
+                <template x-for="p in catalogProducts" :key="p.id">
+                  <option :value="p.id" x-text="p.name"></option>
+                </template>
+              </select>
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Nueva Talla:</label>
+              <select x-model="editForm.size" class="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl font-bold">
+                <template x-for="sz in editSizesList" :key="sz">
+                  <option :value="sz" x-text="sz"></option>
+                </template>
+              </select>
+            </div>
+          </div>
+        </template>
+
+        <div>
+          <label class="block font-bold text-slate-700 mb-1" x-text="editMode === 'return' ? 'Unidades a devolver/quitar:' : (editMode === 'update_qty' ? 'Nueva cantidad total:' : 'Unidades a cambiar:')"></label>
+          <input type="number" min="1" :max="editMode === 'update_qty' ? 20 : (editItem?.quantity || 1)" x-model.number="editForm.quantity"
+                 class="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl font-bold">
+        </div>
+
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Motivo / Nota:</label>
+          <input type="text" x-model="editForm.reason" placeholder="Ej: Corrección solicitada por familia / cambio en lote"
+                 class="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl">
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+        <button type="button" @click="editModalOpen = false" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl cursor-pointer">Cancelar</button>
+        <button type="button" @click="submitEditItem()" :disabled="savingEdit"
+                class="px-5 py-2 text-white font-bold text-xs rounded-xl shadow cursor-pointer disabled:opacity-50"
+                :class="editMode === 'return' ? 'bg-rose-600 hover:bg-rose-700' : 'bg-[#002B66] hover:bg-[#001D47]'">
+          <span x-text="savingEdit ? 'Guardando...' : (editMode === 'return' ? 'Confirmar Devolución' : 'Guardar Cambio')"></span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL AÑADIR PRENDA AL LOTE ================= -->
+  <div x-show="addModalOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+    <div class="bg-white rounded-3xl shadow-2xl max-w-md w-full p-5 sm:p-6 space-y-4 border border-slate-200" @click.away="addModalOpen = false">
+      <div class="flex items-start justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h3 class="font-black text-base text-[#002B66]">➕ Añadir Prenda al Pedido</h3>
+          <p class="text-xs text-slate-500 mt-0.5" x-text="(addOrder?.locator || '') + ' • ' + (addOrder?.student_name || '')"></p>
+        </div>
+        <button @click="addModalOpen = false" class="text-slate-400 hover:text-slate-600 p-1 cursor-pointer">✕</button>
+      </div>
+
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Prenda:</label>
+          <select x-model="addForm.product_id" @change="onAddProductChange()" class="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl font-semibold">
+            <template x-for="p in catalogProducts" :key="p.id">
+              <option :value="p.id" x-text="p.name"></option>
+            </template>
+          </select>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Talla:</label>
+            <select x-model="addForm.size" class="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl font-bold">
+              <template x-for="sz in addSizesList" :key="sz">
+                <option :value="sz" x-text="sz"></option>
+              </template>
+            </select>
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Cantidad:</label>
+            <input type="number" min="1" max="20" x-model.number="addForm.quantity" class="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl font-bold">
+          </div>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Motivo:</label>
+          <input type="text" x-model="addForm.reason" placeholder="Ej: Familia pidió añadir prenda por correo" class="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl">
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+        <button type="button" @click="addModalOpen = false" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl cursor-pointer">Cancelar</button>
+        <button type="button" @click="submitAddItem()" :disabled="savingEdit"
+                class="px-5 py-2 bg-[#002B66] hover:bg-[#001D47] text-white font-bold text-xs rounded-xl shadow cursor-pointer disabled:opacity-50">
+          <span x-text="savingEdit ? 'Añadiendo...' : 'Añadir al Pedido'"></span>
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- ================= LÓGICA JAVASCRIPT ULTRA-LIGERA ================= -->
   <script>
     function preparadorApp() {
       return {
+        userRole: window.PREP_ROLE || 'operator',
         activeTab: 'pedidos',
         currentFilter: 'pendientes',
         searchQuery: '',
         orders: [],
+        catalogProducts: [],
         pickingItems: [],
         loading: false,
         loadingPicking: false,
@@ -507,6 +636,15 @@
         toastTimeout: null,
         showHelp: false,
         expandedOrders: {},
+        editModalOpen: false,
+        editOrder: null,
+        editItem: null,
+        editMode: 'exchange',
+        editForm: { product_id: null, size: '', quantity: 1, reason: '' },
+        addModalOpen: false,
+        addOrder: null,
+        addForm: { product_id: null, size: '', quantity: 1, reason: '' },
+        savingEdit: false,
         counts: {
           pendientes: 0,
           falta_stock: 0,
@@ -542,12 +680,125 @@
 
         async init() {
           await this.fetchOrders();
+          this.fetchCatalog();
           // Actualización suave cada 60 segundos
           setInterval(() => {
             if (!this.loading) {
               this.fetchOrders(false);
             }
           }, 60000);
+        },
+
+        async fetchCatalog() {
+          try {
+            const res = await fetch('/api/catalog');
+            const data = await res.json();
+            if (data.products) this.catalogProducts = data.products;
+          } catch (e) {}
+        },
+
+        get editSizesList() {
+          const p = this.catalogProducts.find(x => x.id === parseInt(this.editForm.product_id));
+          return (p && p.sizes && p.sizes.length) ? p.sizes : ['T.2','T.4','T.6','T.8','T.10','T.12','T.14','T.16','T.18','T.20'];
+        },
+
+        get addSizesList() {
+          const p = this.catalogProducts.find(x => x.id === parseInt(this.addForm.product_id));
+          return (p && p.sizes && p.sizes.length) ? p.sizes : ['T.2','T.4','T.6','T.8','T.10','T.12','T.14','T.16','T.18','T.20'];
+        },
+
+        openEditItemModal(order, item) {
+          this.editOrder = order;
+          this.editItem = item;
+          this.editMode = 'exchange';
+          this.editForm = {
+            product_id: item.product_id || (this.catalogProducts[0]?.id || null),
+            size: item.size || '',
+            quantity: item.quantity || 1,
+            reason: 'Edición desde sector de lotes'
+          };
+          this.editModalOpen = true;
+        },
+
+        onEditProductChange() {
+          const sizes = this.editSizesList;
+          if (sizes.length && !sizes.includes(this.editForm.size)) {
+            this.editForm.size = sizes[0];
+          }
+        },
+
+        async submitEditItem() {
+          if (!this.editOrder || !this.editItem) return;
+          this.savingEdit = true;
+          try {
+            const res = await fetch(`/api/admin/orders/${this.editOrder.id}/item-action`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                action: this.editMode,
+                item_id: this.editItem.id,
+                new_product_id: this.editForm.product_id,
+                new_size: this.editForm.size,
+                quantity: this.editForm.quantity,
+                reason: this.editForm.reason || 'Edición desde sector de lotes'
+              })
+            });
+            const data = await res.json();
+            if (!res.ok) {
+              alert(data.error || 'No se pudo editar la prenda.');
+              return;
+            }
+            this.editModalOpen = false;
+            this.showToast(data.message || 'Pedido actualizado correctamente');
+            await this.fetchOrders(false);
+          } catch (e) {
+            alert('Error de conexión: ' + e.message);
+          } finally {
+            this.savingEdit = false;
+          }
+        },
+
+        openAddItemModal(order) {
+          this.addOrder = order;
+          const first = this.catalogProducts[0];
+          this.addForm = {
+            product_id: first ? first.id : null,
+            size: (first && first.sizes && first.sizes[0]) ? first.sizes[0] : 'T.8',
+            quantity: 1,
+            reason: 'Añadida desde sector de lotes'
+          };
+          this.addModalOpen = true;
+        },
+
+        onAddProductChange() {
+          const sizes = this.addSizesList;
+          if (sizes.length && !sizes.includes(this.addForm.size)) {
+            this.addForm.size = sizes[0];
+          }
+        },
+
+        async submitAddItem() {
+          if (!this.addOrder || !this.addForm.product_id) return;
+          this.savingEdit = true;
+          try {
+            const res = await fetch(`/api/admin/orders/${this.addOrder.id}/add-item`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(this.addForm)
+            });
+            const data = await res.json();
+            if (!res.ok) {
+              alert(data.error || 'No se pudo añadir la prenda.');
+              return;
+            }
+            this.addModalOpen = false;
+            this.showToast(data.message || 'Prenda añadida al pedido');
+            await this.fetchOrders(false);
+          } catch (e) {
+            alert('Error de conexión: ' + e.message);
+          } finally {
+            this.savingEdit = false;
+          }
         },
 
         showToast(msg) {

@@ -13,6 +13,7 @@ import seed_data
 from emailer import (
     send_order_confirmation_email, send_order_ready_email, record_and_dispatch_email,
     send_return_request_received_email, send_return_ready_email, send_backorder_arrived_email,
+    send_family_change_request_email,
     get_smtp_config, send_test_email
 )
 
@@ -100,10 +101,10 @@ def verify_admin_key(key):
 ROLE_METADATA = {
     "master": {
         "id": "master",
-        "name": "Acceso Maestro",
-        "badge": "👑 Maestro (Total)",
+        "name": "Administración (Maestro)",
+        "badge": "👑 Administración (Maestro)",
         "badge_color": "bg-amber-100 text-amber-900 border-amber-300",
-        "description": "Control absoluto: pedidos, cambios, importes, cancelaciones, catálogo completo y contraseñas.",
+        "description": "Control absoluto: único perfil autorizado a emitir Facturas Oficiales, gestionar catálogo, precios, stock, borrados y claves.",
         "can_edit_all": True,
         "can_cancel_orders": True,
         "can_edit_catalog": True,
@@ -116,10 +117,10 @@ ROLE_METADATA = {
     },
     "operator": {
         "id": "operator",
-        "name": "Portería & Gestión de Cambios y Devoluciones",
-        "badge": "🏢 Portería (Cambios & Devoluciones)",
+        "name": "Portería y Sector de Lotes",
+        "badge": "🏢 Portería y Lotes",
         "badge_color": "bg-amber-100 text-amber-950 border-amber-300 font-extrabold",
-        "description": "Atención a familias en portería: entrega de pedidos listos para recoger, recogida de prendas devueltas y cambios de prenda o talla.",
+        "description": "Preparación de bolsas/lotes, entregas en portería, edición de pedidos, recogida de devoluciones y cambios de prenda o talla. Sin acceso a emisión de facturas ni borrado.",
         "can_edit_all": False,
         "can_cancel_orders": False,
         "can_edit_catalog": False,
@@ -337,11 +338,15 @@ def invoice_view(locator):
 
     is_admin = bool(session.get("is_admin"))
     user_role = get_admin_role() if is_admin else None
+    is_master = is_admin and user_role == "master"
 
-    # Si un padre entra por /factura/ pero la factura aún no ha sido emitida por secretaría,
-    # se le redirige al comprobante de reserva oficial
-    if request.path.startswith("/factura/") and not is_admin and not is_emitted:
+    # Solo el Administrador Maestro puede acceder a /factura/<locator>.
+    # Familias, Portería y Consulta ven siempre el Comprobante de Reserva (/comprobante/<locator>).
+    if request.path.startswith("/factura/") and not is_master:
         return redirect(f"/comprobante/{locator.upper()}")
+
+    is_invoice_mode = request.path.startswith("/factura/") and is_master and is_emitted
+    qr_code = generate_qr_base64(order["locator"])
 
     return render_template(
         "invoice.html",
@@ -349,11 +354,12 @@ def invoice_view(locator):
         items=items,
         settings=settings,
         is_emitted=is_emitted,
+        is_invoice_mode=is_invoice_mode,
         is_admin=is_admin,
-        user_role=user_role
+        is_master=is_master,
+        user_role=user_role,
+        qr_code=qr_code
     )
-    qr_code = generate_qr_base64(order["locator"])
-    return render_template("invoice.html", order=order, items=items, settings=settings, qr_code=qr_code)
 
 @app.route("/api/orders/<locator>/billing", methods=["POST", "PATCH"])
 def update_order_billing(locator):
@@ -706,7 +712,7 @@ def create_order():
     billing_address = (data.get("billing_address") or "").strip()
     billing_postal_code = (data.get("billing_postal_code") or "").strip()
     billing_city = (data.get("billing_city") or "").strip() or "Madrid"
-    payment_method = (data.get("payment_method") or "").strip() or "Facturación por App del Colegio"
+    payment_method = (data.get("payment_method") or "").strip() or "Recibo en Plataforma Institucional del Colegio"
     notes = data.get("notes", "").strip()
     rgpd_accepted = bool(data.get("rgpd_accepted"))
     items = data.get("items", [])
@@ -938,23 +944,24 @@ def get_order_by_locator(locator):
             ret_dict["items"] = []
         order_returns.append(ret_dict)
 
-    cursor.execute("SELECT key, value FROM school_settings")
+    cursor.execute("SELECT key, value FROM school_settings WHERE key IN ('pickup_location', 'pickup_schedule', 'default_payment_method')")
     settings = {row["key"]: row["value"] for row in cursor.fetchall()}
 
-    qr_b64 = generate_qr_base64(order["locator"])
+    order_dict = dict(order)
+    qr_b64 = generate_qr_base64(order_dict["locator"])
 
     conn.close()
 
     return jsonify({
-        "order": dict(order),
+        "order": order_dict,
         "items": items,
         "history": history,
         "emails": emails,
         "returns": order_returns,
         "settings": settings,
         "qr_code": qr_b64,
-        "voucher_url": f"/comprobante/{order['locator']}",
-        "invoice_url": f"/factura/{order['locator']}" if order.get("invoice_number") else f"/comprobante/{order['locator']}"
+        "voucher_url": f"/comprobante/{order_dict['locator']}",
+        "invoice_url": f"/comprobante/{order_dict['locator']}"
     })
 
 @app.route("/api/admin/orders/scan", methods=["GET", "POST"])
@@ -1059,76 +1066,63 @@ def generate_ticket_code(prefix="CAMBIO"):
 
 @app.route("/api/orders/<locator>/returns", methods=["POST"])
 def create_order_return(locator):
+    """Las devoluciones y cambios NO las gestiona la familia directamente: se realizan presencialmente en Portería."""
+    return jsonify({
+        "error": "Las devoluciones y cambios de prenda se gestionan exclusivamente de forma presencial en Portería del colegio llevando la prenda física. Si cometiste un error en tu reserva, utiliza la opción de enviar un correo de rectificación a Secretaría."
+    }), 403
+
+@app.route("/api/orders/<locator>/request-change", methods=["POST"])
+def request_order_change_by_email(locator):
+    """
+    Permite a la familia enviar un correo al centro solicitando una corrección si se equivocó al hacer el pedido.
+    La familia NO edita el pedido: queda registrado en el historial y se envía email a Secretaría/Portería.
+    """
+    data = request.get_json(silent=True) or {}
+    message = (data.get("message") or "").strip()
+    sender_email = (data.get("sender_email") or "").strip().lower()
+
+    if len(message) < 5:
+        return jsonify({"error": "Por favor, describe brevemente el cambio o corrección que necesitas."}), 400
+
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute("SELECT * FROM orders WHERE locator = ?", (locator.upper().strip(),))
-    order = cursor.fetchone()
-    if not order:
+    order_row = cursor.fetchone()
+    if not order_row:
         conn.close()
-        return jsonify({"error": "Pedido no encontrado"}), 404
+        return jsonify({"error": "Reserva no encontrada."}), 404
 
-    data = request.get_json() or {}
-    items = data.get("items", [])
-    request_type = data.get("request_type", "cambio_talla")
-    reason = data.get("reason", "").strip()
-    family_notes = data.get("family_notes", "").strip()
-
-    if not items:
+    order = dict(order_row)
+    expected_email = (order.get("parent_email") or "").strip().lower()
+    if sender_email and expected_email and sender_email != expected_email:
         conn.close()
-        return jsonify({"error": "Debe seleccionar al menos una prenda para el cambio o devolución."}), 400
+        return jsonify({"error": "El correo indicado no coincide con el correo registrado en esta reserva."}), 403
 
-    prefix = "DEV" if request_type == "devolucion" else "CAMBIO"
-    ticket_code = generate_ticket_code(prefix)
+    cursor.execute("SELECT * FROM order_items WHERE order_id = ?", (order["id"],))
+    items = [dict(r) for r in cursor.fetchall()]
+
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
-    refund_amount = 0.0
-    for it in items:
-        if it.get("action") == "devolver":
-            refund_amount += float(it.get("unit_price", 0.0)) * int(it.get("quantity", 1))
-
-    cursor.execute("""
-        INSERT INTO order_returns (
-            order_id, locator, ticket_code, request_type, status, items_json,
-            reason, family_notes, refund_amount, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, 'PENDIENTE', ?, ?, ?, ?, ?, ?)
-    """, (
-        order["id"], order["locator"], ticket_code, request_type,
-        json.dumps(items, ensure_ascii=False), reason, family_notes,
-        round(refund_amount, 2), now_str, now_str
-    ))
-    return_id = cursor.lastrowid
-
-    cursor.execute("UPDATE orders SET return_status = 'SOLICITADO', updated_at = ? WHERE id = ?", (now_str, order["id"]))
-
-    summary_items = ", ".join([f"{it.get('product_name')} ({it.get('action')})" for it in items])
     cursor.execute("""
         INSERT INTO order_history (order_id, status, comment, timestamp)
-        VALUES (?, (SELECT status FROM orders WHERE id = ?), ?, ?)
-    """, (order["id"], order["id"], f"Solicitud de cambio/devolución registrada (#{ticket_code}): {summary_items}. Motivo: {reason}", now_str))
-
+        VALUES (?, ?, ?, ?)
+    """, (
+        order["id"],
+        order["status"],
+        f"✉️ Solicitud de rectificación enviada por la familia: {message}",
+        now_str
+    ))
+    cursor.execute("UPDATE orders SET updated_at = ? WHERE id = ?", (now_str, order["id"]))
     conn.commit()
-
-    return_record = {
-        "id": return_id,
-        "ticket_code": ticket_code,
-        "request_type": request_type,
-        "items": items,
-        "reason": reason,
-        "family_notes": family_notes,
-        "refund_amount": refund_amount
-    }
+    conn.close()
 
     try:
-        send_return_request_received_email(dict(order), return_record, request.host_url)
+        send_family_change_request_email(order, items, message, request.host_url)
     except Exception as e:
-        print(f"Aviso email de solicitud cambio: {e}")
+        print(f"Aviso enviando solicitud de cambio de familia: {e}")
 
-    conn.close()
     return jsonify({
         "success": True,
-        "return_id": return_id,
-        "ticket_code": ticket_code,
-        "message": f"Tu solicitud de { 'devolución' if request_type == 'devolucion' else 'cambio de talla' } ha sido registrada con el código {ticket_code}. Hemos enviado un correo con las instrucciones a {order['parent_email']}."
+        "message": "Tu solicitud de corrección ha sido enviada por correo al colegio y registrada en tu reserva. El personal de Portería / Secretaría ajustará tu pedido."
     })
 
 @app.route("/api/orders/<locator>/returns", methods=["GET"])
@@ -1625,9 +1619,131 @@ def admin_in_person_item_action(order_id):
             "invoice_warning": invoice_warning
         })
 
+    elif action == "update_qty":
+        try:
+            new_qty = int(data.get("quantity", item["quantity"]))
+        except Exception:
+            new_qty = item["quantity"]
+        if new_qty <= 0:
+            conn.close()
+            return jsonify({"error": "La cantidad debe ser al menos 1. Para eliminar la prenda usa la opción de Devolver."}), 400
+
+        unit_price = float(item["unit_price"])
+        is_oos = int(item["is_out_of_stock"] or 0)
+        new_subtotal = 0.0 if is_oos == 1 else round(unit_price * new_qty, 2)
+        cursor.execute("UPDATE order_items SET quantity = ?, subtotal = ? WHERE id = ?", (new_qty, new_subtotal, item_id))
+
+        cursor.execute("SELECT COALESCE(SUM(subtotal), 0) as new_total FROM order_items WHERE order_id = ?", (order_id,))
+        new_total = round(float(cursor.fetchone()["new_total"]), 2)
+        cursor.execute("UPDATE orders SET total_amount = ?, updated_at = ? WHERE id = ?", (new_total, now_str, order_id))
+
+        comment = f"Edición de pedido ({get_admin_role()}): cantidad de '{item['product_name']}' (Talla {item['size']}) ajustada de {item['quantity']} a {new_qty} ud(s). Total ajustado a {new_total:.2f} €. Motivo: {reason}."
+        if notes:
+            comment += f" Observaciones: {notes}"
+        invoice_warning = False
+        if order["invoice_number"]:
+            invoice_warning = True
+            comment += f" ⚠️ Modificación posterior a factura {order['invoice_number']} (revisar rectificativa en Administración)."
+
+        cursor.execute("""
+            INSERT INTO order_history (order_id, status, comment, timestamp)
+            VALUES (?, ?, ?, ?)
+        """, (order_id, order["status"], comment, now_str))
+        conn.commit()
+        conn.close()
+        return jsonify({
+            "success": True,
+            "message": f"Cantidad actualizada: {new_qty} ud(s) de {item['product_name']} ({item['size']}). Nuevo total: {new_total:.2f} €.",
+            "new_total": new_total,
+            "invoice_warning": invoice_warning
+        })
+
     else:
         conn.close()
-        return jsonify({"error": "Acción desconocida. Debe ser 'exchange' o 'return'."}), 400
+        return jsonify({"error": "Acción desconocida. Debe ser 'exchange', 'return' o 'update_qty'."}), 400
+
+@app.route("/api/admin/orders/<int:order_id>/add-item", methods=["POST"])
+def admin_add_order_item(order_id):
+    """Permite a Administración, Portería y Sector de Lotes añadir una prenda a un pedido existente"""
+    role = get_admin_role()
+    if role == "viewer":
+        return jsonify({"error": "El perfil de Solo Consulta no puede editar pedidos."}), 403
+
+    data = request.get_json() or {}
+    prod_id = data.get("product_id")
+    size = str(data.get("size") or "").strip()
+    try:
+        qty = int(data.get("quantity") or 1)
+    except Exception:
+        qty = 1
+    reason = (data.get("reason") or "").strip() or "Prenda añadida por personal del centro"
+
+    if not prod_id or not size or qty <= 0:
+        return jsonify({"error": "Debe indicar prenda, talla y una cantidad válida."}), 400
+
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM orders WHERE id = ?", (order_id,))
+    order = cursor.fetchone()
+    if not order:
+        conn.close()
+        return jsonify({"error": "Pedido no encontrado."}), 404
+
+    cursor.execute("SELECT * FROM products WHERE id = ?", (prod_id,))
+    prod = cursor.fetchone()
+    if not prod:
+        conn.close()
+        return jsonify({"error": "Prenda no encontrada en el catálogo."}), 404
+
+    unit_price = float(prod["price"])
+    if prod["size_prices_json"]:
+        try:
+            sp = json.loads(prod["size_prices_json"])
+            if size in sp:
+                unit_price = float(sp[size])
+        except Exception:
+            pass
+
+    is_oos = 0
+    if prod["is_out_of_stock"]:
+        is_oos = 1
+    elif prod["out_of_stock_sizes_json"]:
+        try:
+            if size in json.loads(prod["out_of_stock_sizes_json"]):
+                is_oos = 1
+        except Exception:
+            pass
+
+    subtotal = 0.0 if is_oos else round(unit_price * qty, 2)
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    cursor.execute("""
+        INSERT INTO order_items (order_id, product_id, product_code, product_name, size, unit_price, quantity, subtotal, student_name, is_prepared, missing_stock, is_out_of_stock)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+    """, (order_id, prod["id"], prod["code"] or "UNIF", prod["name"], size, unit_price, qty, subtotal, order["student_name"], is_oos, is_oos))
+
+    cursor.execute("SELECT COALESCE(SUM(subtotal), 0) as new_total FROM order_items WHERE order_id = ?", (order_id,))
+    new_total = round(float(cursor.fetchone()["new_total"]), 2)
+    stock_alert_sql = ", stock_alert = 1" if is_oos else ""
+    cursor.execute(f"UPDATE orders SET total_amount = ?, updated_at = ?{stock_alert_sql} WHERE id = ?", (new_total, now_str, order_id))
+
+    comment = f"Edición de pedido: añadida prenda {qty}x {prod['name']} (Talla {size}). Nuevo total: {new_total:.2f} €. Motivo: {reason}."
+    invoice_warning = False
+    if order["invoice_number"]:
+        invoice_warning = True
+        comment += f" ⚠️ Modificación posterior a factura {order['invoice_number']} (revisar rectificativa en Administración)."
+
+    cursor.execute("INSERT INTO order_history (order_id, status, comment, timestamp) VALUES (?, ?, ?, ?)",
+                   (order_id, order["status"], comment, now_str))
+    conn.commit()
+    conn.close()
+
+    return jsonify({
+        "success": True,
+        "message": f"Prenda añadida: {qty}x {prod['name']} (Talla {size}). Nuevo total: {new_total:.2f} €.",
+        "new_total": new_total,
+        "invoice_warning": invoice_warning
+    })
 
 @app.route("/api/admin/orders/<int:order_id>/emit-invoice", methods=["POST"])
 def admin_emit_invoice(order_id):
