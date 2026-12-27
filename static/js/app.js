@@ -642,10 +642,15 @@ function uniformApp() {
 
     isStepActive(stepNum, currentStatus) {
       const orderSteps = {
+        'Pdte en preparación': 2,
         'Pendiente': 1,
         'En preparación': 2,
+        'Preparado con prendas agotadas': 3,
+        'Preparado completo': 3,
         'Listo para recoger': 3,
-        'Entregado': 4
+        'Entregado parcial (pdte agotado)': 4,
+        'Entregado': 4,
+        'En trámite cambio/devolución': 4
       };
       const currentLevel = orderSteps[currentStatus] || 1;
       return currentLevel >= stepNum;

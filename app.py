@@ -187,9 +187,9 @@ def protect_admin_api():
                     "error": "Acceso restringido: Solo el Administrador Maestro puede cambiar las claves de acceso."
                 }), 403
 
-            if path.endswith("/emit-invoice") or path == "/api/admin/orders/bulk-delete" or (path.startswith("/api/admin/orders/") and method == "DELETE"):
+            if path.endswith("/emit-invoice") or path.endswith("/charge") or path == "/api/admin/orders/bulk-delete" or (path.startswith("/api/admin/orders/") and method == "DELETE"):
                 return jsonify({
-                    "error": "Acceso restringido: Solo Administración (Maestro) puede emitir facturas o eliminar pedidos."
+                    "error": "Acceso restringido: Solo Administración (Maestro) puede cobrar pedidos, emitir facturas o eliminar pedidos."
                 }), 403
 
             # Prohibido cancelar pedidos o modificar importes
@@ -821,9 +821,9 @@ def create_order():
             INSERT INTO orders (
                 locator, student_name, student_course, parent_name, parent_phone,
                 parent_email, parent_nif, billing_name, billing_address, billing_postal_code,
-                billing_city, payment_method, notes, status, total_amount, created_at, updated_at,
+                billing_city, payment_method, notes, status, payment_status, total_amount, created_at, updated_at,
                 notification_channel, rgpd_accepted, stock_alert
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pendiente', ?, ?, ?, 'email', 1, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pdte en preparación', 'Pdte cobro', ?, ?, ?, 'email', 1, ?)
         """, (
             locator, student_name, student_course, parent_name, parent_phone,
             parent_email, parent_nif, billing_name, billing_address, billing_postal_code,
@@ -1034,19 +1034,32 @@ def admin_deliver_order(order_id):
         return jsonify({"error": "Pedido no encontrado"}), 404
 
     order_dict = dict(order)
-    # Si es operario de portería, SOLO puede entregar si el pedido está 'Listo para recoger'
-    if role == "operator" and order_dict.get("status") != "Listo para recoger":
+    curr_st = order_dict.get("status")
+    ready_states = ("Listo para recoger", "Preparado completo", "Preparado con prendas agotadas")
+    if role == "operator" and curr_st not in ready_states:
         conn.close()
         return jsonify({
-            "error": f"El perfil de portería solo puede marcar como entregado si el pedido está 'Listo para recoger' (estado actual: '{order_dict.get('status')}')."
+            "error": f"Portería solo puede entregar pedidos preparados ('Preparado completo' o 'Preparado con prendas agotadas'). Estado actual: '{curr_st}'."
         }), 400
 
+    cursor.execute("SELECT COUNT(*) FROM order_items WHERE order_id = ? AND (COALESCE(is_out_of_stock, 0) = 1 OR missing_stock = 1)", (order_id,))
+    has_pending_oos = cursor.fetchone()[0] > 0
+
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    cursor.execute("UPDATE orders SET status = 'Entregado', updated_at = ? WHERE id = ?", (now_str, order_id))
+    if curr_st == "Preparado con prendas agotadas" or has_pending_oos:
+        new_st = "Entregado parcial (pdte agotado)"
+        new_pay = "Cobro parcial (stock entregado)"
+        hist_msg = "Entregado en portería lo disponible en stock (se cobra esa parte). Las prendas agotadas quedan pendientes de entrega y cobro hasta recogida."
+    else:
+        new_st = "Entregado"
+        new_pay = "Listo para cobrar"
+        hist_msg = "Pedido entregado completo OK en portería. Listo para cobrar pedido."
+
+    cursor.execute("UPDATE orders SET status = ?, payment_status = ?, updated_at = ? WHERE id = ?", (new_st, new_pay, now_str, order_id))
     cursor.execute("""
         INSERT INTO order_history (order_id, status, comment, timestamp)
-        VALUES (?, 'Entregado', 'Uniforme entregado en conserjería a la familia.', ?)
-    """, (order_id, now_str))
+        VALUES (?, ?, ?, ?)
+    """, (order_id, new_st, hist_msg, now_str))
     conn.commit()
 
     cursor.execute("SELECT * FROM orders WHERE id = ?", (order_id,))
@@ -1056,7 +1069,7 @@ def admin_deliver_order(order_id):
     return jsonify({
         "success": True,
         "order": updated_order,
-        "message": f"Pedido {order_dict['locator']} marcado como ENTREGADO a la familia."
+        "message": f"Pedido {order_dict['locator']} marcado como '{new_st}' ({new_pay})."
     })
 
 def generate_ticket_code(prefix="CAMBIO"):
@@ -1506,10 +1519,15 @@ def admin_in_person_item_action(order_id):
         remaining = int(totals_row["remaining_items"])
 
         new_status = order["status"]
+        new_pay = order["payment_status"] or "Pdte cobro"
         if remaining == 0:
-            new_status = "Devuelto"
+            new_status = "Anulado"
+            new_pay = "Anulado (sin cobro)"
+        elif new_status == "En trámite cambio/devolución":
+            new_status = "Entregado"
+            new_pay = "Listo para cobrar"
 
-        cursor.execute("UPDATE orders SET total_amount = ?, status = ?, updated_at = ? WHERE id = ?", (new_total, new_status, now_str, order_id))
+        cursor.execute("UPDATE orders SET total_amount = ?, status = ?, payment_status = ?, updated_at = ? WHERE id = ?", (new_total, new_status, new_pay, now_str, order_id))
 
         comment = f"Devolución presencial en portería: {qty_to_return} ud(s) de {item['product_name']} (Talla {item['size']}) devuelta(s). Prenda recibida en el centro. Importe deducido: {amount_deducted:.2f} € (Nuevo total: {new_total:.2f} €). Motivo: {reason}."
         if notes:
@@ -1761,11 +1779,16 @@ def admin_emit_invoice(order_id):
         return jsonify({"error": "Pedido no encontrado."}), 404
 
     order_dict = dict(order)
-    # Requisito estricto de secretaría: La factura solo sale cuando se haya hecho la entrega y el pago
-    if order_dict.get("status") != "Entregado":
+    # La factura solo puede emitirse si el pedido está entregado (total o parcial) y NO congelado en trámite de cambio/devolución
+    if order_dict.get("status") == "En trámite cambio/devolución":
         conn.close()
         return jsonify({
-            "error": f"La factura oficial solo se puede emitir una vez completada la entrega y el pago del pedido (estado actual: '{order_dict.get('status')}')."
+            "error": "No se puede emitir factura mientras el pedido esté en trámite de cambio/devolución (se queda pendiente todo el pedido de cobro hasta resolverlo)."
+        }), 400
+    if order_dict.get("status") not in ("Entregado", "Entregado parcial (pdte agotado)"):
+        conn.close()
+        return jsonify({
+            "error": f"La factura oficial solo se puede emitir una vez completada la entrega del pedido (estado actual: '{order_dict.get('status')}')."
         }), 400
 
     inv_num = order["invoice_number"]
@@ -1797,6 +1820,54 @@ def admin_emit_invoice(order_id):
         "message": f"Factura {inv_num} emitida correctamente por administración."
     })
 
+@app.route("/api/admin/orders/<int:order_id>/charge", methods=["POST"])
+def admin_charge_order(order_id):
+    """COBRAMOS EL PEDIDO (Exclusivo Administración Maestro): marca el cobro tras entrega o tras resolver cambio/devolución."""
+    if get_admin_role() != "master":
+        return jsonify({"error": "Solo Administración (Maestro) puede marcar pedidos como cobrados."}), 403
+
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM orders WHERE id = ?", (order_id,))
+    order = cursor.fetchone()
+    if not order:
+        conn.close()
+        return jsonify({"error": "Pedido no encontrado."}), 404
+
+    od = dict(order)
+    st = od.get("status")
+    if st == "En trámite cambio/devolución":
+        conn.close()
+        return jsonify({"error": "Bloqueado: el pedido está en trámite de cambio/devolución y queda pendiente de cobro hasta que Portería lo resuelva."}), 400
+    if st in ("Anulado", "Cancelado"):
+        conn.close()
+        return jsonify({"error": "No se puede cobrar un pedido anulado o cancelado."}), 400
+    if st not in ("Entregado", "Entregado parcial (pdte agotado)"):
+        conn.close()
+        return jsonify({"error": f"Solo se puede cobrar un pedido ya entregado (estado actual: '{st}')."}), 400
+
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    total_amt = round(float(od.get("total_amount") or 0.0), 2)
+    if st == "Entregado parcial (pdte agotado)":
+        new_pay = "Cobro parcial (stock entregado)"
+        comment = f"💶 Cobrada la parte en stock entregada ({total_amt:.2f} €). Prendas agotadas siguen pendientes de cobro hasta recogida."
+    else:
+        new_pay = "Cobrado"
+        comment = f"💶 Pedido cobrado en plataforma institucional ({total_amt:.2f} €)."
+
+    cursor.execute("UPDATE orders SET payment_status = ?, paid_amount = ?, updated_at = ? WHERE id = ?",
+                   (new_pay, total_amt, now_str, order_id))
+    cursor.execute("INSERT INTO order_history (order_id, status, comment, timestamp) VALUES (?, ?, ?, ?)",
+                   (order_id, st, comment, now_str))
+    conn.commit()
+    conn.close()
+    return jsonify({
+        "success": True,
+        "payment_status": new_pay,
+        "paid_amount": total_amt,
+        "message": comment
+    })
+
 @app.route("/api/admin/orders/<int:order_id>/status", methods=["PATCH"])
 def admin_update_order_status(order_id):
     if not check_admin_auth():
@@ -1811,7 +1882,11 @@ def admin_update_order_status(order_id):
     comment = data.get("comment", "").strip()
     send_email_now = data.get("send_email", True)
 
-    valid_statuses = ["Pendiente", "En preparación", "Listo para recoger", "Entregado", "Cancelado"]
+    valid_statuses = [
+        "Pdte en preparación", "Preparado con prendas agotadas", "Preparado completo",
+        "Entregado parcial (pdte agotado)", "Entregado", "En trámite cambio/devolución", "Anulado",
+        "Pendiente", "En preparación", "Listo para recoger", "Cancelado"
+    ]
     if new_status not in valid_statuses:
         return jsonify({"error": f"Estado inválido. Debe ser uno de: {', '.join(valid_statuses)}"}), 400
 
@@ -1826,42 +1901,74 @@ def admin_update_order_status(order_id):
     order_dict = dict(order)
     current_status = order_dict.get("status")
 
-    # VALIDACIÓN ESPECÍFICA PARA EL PERFIL DE PORTERÍA (operator):
-    # Solo puede editar si el pedido está actualmente 'Listo para recoger' o 'Entregado'.
-    # Y solo puede alternar entre 'Entregado' y 'Listo para recoger'.
+    # VALIDACIÓN ESPECÍFICA PARA EL PERFIL DE PORTERÍA (operator) según el flujo oficial:
+    # - Entregar pedidos preparados (completo o con agotados)
+    # - Abrir trámite de cambio/devolución tras entrega (bloquea cobro -> Pdte cobro)
+    # - Resolver trámite -> Entregado (Listo para cobrar) o Anulado (si se anula pedido completo)
     if role == "operator":
-        if current_status not in ("Listo para recoger", "Entregado"):
+        allowed_from = (
+            "Preparado completo", "Preparado con prendas agotadas", "Listo para recoger",
+            "Entregado", "Entregado parcial (pdte agotado)", "En trámite cambio/devolución"
+        )
+        allowed_to = (
+            "Preparado completo", "Preparado con prendas agotadas", "Listo para recoger",
+            "Entregado", "Entregado parcial (pdte agotado)", "En trámite cambio/devolución", "Anulado"
+        )
+        if current_status not in allowed_from:
             conn.close()
             return jsonify({
-                "error": f"El perfil de portería solo puede editar la entrega de pedidos que ya estén preparados ('Listo para recoger'). El estado actual es '{current_status}'."
+                "error": f"Portería solo puede gestionar pedidos ya preparados o entregados (estado actual: '{current_status}')."
             }), 403
-
-        if new_status not in ("Listo para recoger", "Entregado"):
+        if new_status not in allowed_to:
             conn.close()
             return jsonify({
-                "error": "El perfil de portería solo tiene permiso para marcar el pedido como 'Entregado' o 'Listo para recoger'."
+                "error": f"El perfil de Portería no puede cambiar al estado '{new_status}'."
             }), 403
 
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    new_pay_status = order_dict.get("payment_status") or "Pdte cobro"
+    new_total_sql = ""
+    extra_params = []
+
+    if new_status == "Entregado":
+        if new_pay_status != "Cobrado":
+            new_pay_status = "Listo para cobrar"
+    elif new_status == "Entregado parcial (pdte agotado)":
+        new_pay_status = "Cobro parcial (stock entregado)"
+    elif new_status == "En trámite cambio/devolución":
+        # REGLA DEL FLUJO: Al venir a cambiar/devolver, se queda pendiente TODO el pedido de cobro
+        new_pay_status = "Pdte cobro"
+    elif new_status in ("Anulado", "Cancelado"):
+        new_pay_status = "Anulado (sin cobro)"
+        new_total_sql = ", total_amount = 0.0"
+    elif new_status in ("Pdte en preparación", "Pendiente", "En preparación", "Preparado completo", "Preparado con prendas agotadas", "Listo para recoger"):
+        if new_pay_status != "Cobrado":
+            new_pay_status = "Pdte cobro"
 
     if not comment:
-        if new_status == "En preparación":
-            comment = "Prendas en preparación en el almacén del colegio."
-        elif new_status == "Listo para recoger":
-            if current_status == "Entregado":
-                comment = "Entrega desmarcada desde portería (pedido vuelve a Listo para recoger)."
-            else:
-                comment = "Pedido empaquetado y depositado en conserjería para su recogida."
+        if new_status in ("Pdte en preparación", "En preparación"):
+            comment = "Prendas pendientes en preparación en el almacén del colegio."
+        elif new_status == "Preparado con prendas agotadas":
+            comment = "Lote preparado parcialmente con prendas agotadas pendientes de reposición."
+        elif new_status in ("Preparado completo", "Listo para recoger"):
+            comment = "Lote preparado completo y depositado en portería para su recogida."
+        elif new_status == "Entregado parcial (pdte agotado)":
+            comment = "Entregado en portería el stock disponible (se cobra esa parte; prendas agotadas pendientes hasta recogida)."
         elif new_status == "Entregado":
-            comment = "Uniforme entregado a la familia en portería."
-        elif new_status == "Cancelado":
-            comment = "Pedido cancelado."
+            if current_status == "En trámite cambio/devolución":
+                comment = "Trámite de cambio/devolución resuelto en portería. Pedido listo para cobrar."
+            else:
+                comment = "Uniforme entregado completo OK a la familia en portería. Listo para cobrar."
+        elif new_status == "En trámite cambio/devolución":
+            comment = "Familia acude a portería para cambio/devolución. Todo el pedido queda pendiente de cobro hasta resolver el trámite."
+        elif new_status in ("Anulado", "Cancelado"):
+            comment = "Pedido anulado completo (sin cobro)."
         else:
             comment = f"Estado cambiado a {new_status}."
 
-    cursor.execute("""
-        UPDATE orders SET status = ?, updated_at = ? WHERE id = ?
-    """, (new_status, now_str, order_id))
+    cursor.execute(f"""
+        UPDATE orders SET status = ?, payment_status = ?, updated_at = ?{new_total_sql} WHERE id = ?
+    """, (new_status, new_pay_status, now_str, order_id))
 
     cursor.execute("""
         INSERT INTO order_history (order_id, status, comment, timestamp)
@@ -1874,9 +1981,9 @@ def admin_update_order_status(order_id):
     conn.commit()
     conn.close()
 
-    # Si se marca como "Listo para recoger" y send_email_now es True, enviar el correo a la familia
+    # Si se marca como preparado listo para recoger y send_email_now es True, enviar correo a la familia
     email_result = None
-    if new_status == "Listo para recoger" and send_email_now:
+    if new_status in ("Preparado completo", "Preparado con prendas agotadas", "Listo para recoger") and send_email_now:
         order_dict["status"] = new_status
         try:
             email_result = send_order_ready_email(order_dict, items, request.host_url)
@@ -1887,6 +1994,7 @@ def admin_update_order_status(order_id):
     return jsonify({
         "success": True,
         "status": new_status,
+        "payment_status": new_pay_status,
         "updated_at": now_str,
         "email_sent": email_result is not None
     })
@@ -2000,13 +2108,16 @@ def admin_stats():
     conn = get_db()
     cursor = conn.cursor()
 
-    cursor.execute("SELECT COUNT(*) as total_orders, SUM(total_amount) as total_revenue FROM orders WHERE status != 'Cancelado'")
+    cursor.execute("SELECT COUNT(*) as total_orders, SUM(total_amount) as total_revenue FROM orders WHERE status NOT IN ('Cancelado', 'Anulado')")
     row_totals = cursor.fetchone()
     total_orders = row_totals["total_orders"] or 0
     total_revenue = row_totals["total_revenue"] or 0.0
 
     cursor.execute("SELECT status, COUNT(*) as count FROM orders GROUP BY status")
-    status_counts = {r["status"]: r["count"] for r in cursor.fetchall()}
+    sc = {r["status"]: r["count"] for r in cursor.fetchall()}
+
+    cursor.execute("SELECT payment_status, COUNT(*) as count FROM orders WHERE status NOT IN ('Cancelado', 'Anulado') GROUP BY payment_status")
+    pc = {r["payment_status"]: r["count"] for r in cursor.fetchall()}
 
     cursor.execute("SELECT COUNT(*) as count FROM products WHERE is_active = 1")
     total_products = cursor.fetchone()["count"]
@@ -2019,11 +2130,14 @@ def admin_stats():
     return jsonify({
         "total_orders": total_orders,
         "total_revenue": round(total_revenue, 2),
-        "pending": status_counts.get("Pendiente", 0),
-        "preparing": status_counts.get("En preparación", 0),
-        "ready": status_counts.get("Listo para recoger", 0),
-        "delivered": status_counts.get("Entregado", 0),
-        "cancelled": status_counts.get("Cancelado", 0),
+        "pending": sc.get("Pdte en preparación", 0) + sc.get("Pendiente", 0) + sc.get("En preparación", 0),
+        "preparing": sc.get("Preparado con prendas agotadas", 0),
+        "ready": sc.get("Preparado completo", 0) + sc.get("Listo para recoger", 0),
+        "delivered": sc.get("Entregado", 0) + sc.get("Entregado parcial (pdte agotado)", 0),
+        "in_return_process": sc.get("En trámite cambio/devolución", 0),
+        "cancelled": sc.get("Cancelado", 0) + sc.get("Anulado", 0),
+        "ready_to_charge": pc.get("Listo para cobrar", 0) + pc.get("Cobro parcial (stock entregado)", 0),
+        "charged": pc.get("Cobrado", 0),
         "pending_returns": pending_returns,
         "total_products": total_products
     })
@@ -2246,11 +2360,11 @@ def preparador_get_orders():
     params = []
 
     if filter_type == "pendientes":
-        query += " AND status IN ('Pendiente', 'En preparación') AND (stock_alert IS NULL OR stock_alert = 0)"
+        query += " AND status IN ('Pdte en preparación', 'Pendiente', 'En preparación') AND (stock_alert IS NULL OR stock_alert = 0)"
     elif filter_type == "falta_stock":
-        query += " AND (stock_alert = 1 OR status = 'Falta de stock')"
+        query += " AND (stock_alert = 1 OR status IN ('Preparado con prendas agotadas', 'Entregado parcial (pdte agotado)', 'Falta de stock'))"
     elif filter_type == "listos":
-        query += " AND status IN ('Listo para recoger', 'Entregado')"
+        query += " AND status IN ('Preparado completo', 'Preparado con prendas agotadas', 'Listo para recoger', 'Entregado', 'Entregado parcial (pdte agotado)')"
     # "todos" has no status filter
 
     if search:
@@ -2258,7 +2372,7 @@ def preparador_get_orders():
         s = f"%{search}%"
         params.extend([s, s, s, s])
 
-    query += " ORDER BY CASE WHEN status = 'Pendiente' THEN 1 WHEN status = 'En preparación' THEN 2 ELSE 3 END, id ASC"
+    query += " ORDER BY CASE WHEN status IN ('Pdte en preparación', 'Pendiente') THEN 1 WHEN status = 'En preparación' THEN 2 ELSE 3 END, id ASC"
     cursor.execute(query, params)
     orders = [dict(r) for r in cursor.fetchall()]
 
@@ -2327,27 +2441,36 @@ def preparador_set_order_status(order_id):
     note = (data.get("note") or "").strip()
     send_email_now = data.get("send_email", True)
 
-    valid_statuses = ("Listo para recoger", "En preparación", "Falta de stock", "Pendiente")
+    valid_statuses = (
+        "Preparado completo", "Preparado con prendas agotadas",
+        "Listo para recoger", "Pdte en preparación", "En preparación", "Falta de stock", "Pendiente"
+    )
     if new_status not in valid_statuses:
         return jsonify({"error": "Estado no válido"}), 400
 
     conn = get_db()
     cursor = conn.cursor()
 
-    stock_alert = 1 if new_status == "Falta de stock" or data.get("stock_alert") else 0
-    save_status = "En preparación" if new_status == "Falta de stock" else new_status
+    stock_alert = 1 if new_status in ("Falta de stock", "Preparado con prendas agotadas") or data.get("stock_alert") else 0
+    save_status = "Preparado con prendas agotadas" if new_status == "Falta de stock" else new_status
 
-    if new_status == "Listo para recoger":
-        # Solo marcar como preparadas las prendas disponibles; las agotadas siguen pendientes de reposición
-        cursor.execute("UPDATE order_items SET is_prepared = 1, missing_stock = 0 WHERE order_id = ? AND COALESCE(is_out_of_stock, 0) = 0", (order_id,))
+    if new_status in ("Listo para recoger", "Preparado completo", "Preparado con prendas agotadas"):
+        # Solo marcar como preparadas las prendas disponibles; las agotadas o sin stock siguen pendientes
+        cursor.execute("UPDATE order_items SET is_prepared = 1 WHERE order_id = ? AND COALESCE(is_out_of_stock, 0) = 0 AND COALESCE(missing_stock, 0) = 0", (order_id,))
         cursor.execute("SELECT COUNT(*) FROM order_items WHERE order_id = ? AND (COALESCE(is_out_of_stock, 0) = 1 OR missing_stock = 1)", (order_id,))
-        stock_alert = 1 if cursor.fetchone()[0] > 0 else 0
+        has_oos = cursor.fetchone()[0] > 0
+        if has_oos or new_status == "Preparado con prendas agotadas":
+            save_status = "Preparado con prendas agotadas"
+            stock_alert = 1
+        else:
+            save_status = "Preparado completo"
+            stock_alert = 0
 
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     cursor.execute("UPDATE orders SET status = ?, stock_alert = ?, updated_at = ? WHERE id = ?",
                    (save_status, stock_alert, now_str, order_id))
 
-    history_msg = f"Pedido marcado como '{new_status}' por almacén."
+    history_msg = f"Almacén marcó el lote como '{save_status}'."
     if note:
         history_msg += f" Nota: {note}"
     cursor.execute("INSERT INTO order_history (order_id, status, comment, timestamp) VALUES (?, ?, ?, ?)",
@@ -2362,7 +2485,7 @@ def preparador_set_order_status(order_id):
     conn.close()
 
     email_sent = False
-    if save_status == "Listo para recoger" and send_email_now and ord_row:
+    if save_status in ("Preparado completo", "Preparado con prendas agotadas") and send_email_now and ord_row:
         try:
             send_order_ready_email(dict(ord_row), items, request.host_url)
             email_sent = True
@@ -2387,7 +2510,7 @@ def preparador_picking_list():
             COUNT(DISTINCT oi.order_id) as total_orders
         FROM order_items oi
         JOIN orders o ON oi.order_id = o.id
-        WHERE o.status IN ('Pendiente', 'En preparación')
+        WHERE o.status IN ('Pdte en preparación', 'Pendiente', 'En preparación')
         GROUP BY oi.product_name, oi.size
         ORDER BY oi.product_name ASC, oi.size ASC
     """)
@@ -2411,7 +2534,7 @@ def admin_get_backorders():
         FROM order_items oi
         JOIN orders o ON oi.order_id = o.id
         WHERE COALESCE(oi.is_out_of_stock, 0) = 1
-          AND o.status != 'Cancelado'
+          AND o.status NOT IN ('Cancelado', 'Anulado')
         ORDER BY oi.product_name ASC, oi.size ASC, o.id ASC
     """)
     rows = [dict(r) for r in cursor.fetchall()]

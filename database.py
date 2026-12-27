@@ -204,6 +204,10 @@ def init_db():
         cursor.execute("ALTER TABLE orders ADD COLUMN invoice_number TEXT DEFAULT ''")
     if "stock_alert" not in orders_cols:
         cursor.execute("ALTER TABLE orders ADD COLUMN stock_alert INTEGER DEFAULT 0")
+    if "payment_status" not in orders_cols:
+        cursor.execute("ALTER TABLE orders ADD COLUMN payment_status TEXT DEFAULT 'Pdte cobro'")
+    if "paid_amount" not in orders_cols:
+        cursor.execute("ALTER TABLE orders ADD COLUMN paid_amount REAL DEFAULT 0.0")
 
     # Migración de columnas en tabla order_items
     cursor.execute("PRAGMA table_info(order_items)")

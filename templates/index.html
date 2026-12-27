@@ -20,7 +20,7 @@
     window.__INITIAL_PRODUCTS__ = {{ products_json | safe }};
   </script>
   <!-- Lógica de aplicación -->
-  <script src="/static/js/app.js?v=7"></script>
+  <script src="/static/js/app.js?v=8"></script>
   <!-- Alpine.js -->
   <script defer src="/static/js/alpine.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1492,20 +1492,29 @@
               </template>
 
               <!-- Banner si está en trámite (entrega habitual al día siguiente) -->
-              <div x-show="trackedOrder.order.status === 'Pendiente' || trackedOrder.order.status === 'En preparación'" class="p-3.5 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-950 flex items-start gap-3 mb-4">
+              <div x-show="['Pdte en preparación', 'Pendiente', 'En preparación'].includes(trackedOrder.order.status)" class="p-3.5 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-950 flex items-start gap-3 mb-4">
                 <span class="text-lg shrink-0">📦</span>
                 <div>
                   <p class="font-bold">Estamos preparando tu bolsa en el colegio</p>
-                  <p class="text-blue-900/90 mt-0.5 leading-snug">Habitualmente tu pedido estará listo para recoger en Portería al día siguiente lectivo. Te enviaremos un correo en cuanto pase a <strong>Listo para recoger</strong>.</p>
+                  <p class="text-blue-900/90 mt-0.5 leading-snug">Habitualmente tu pedido estará listo para recoger en Portería al día siguiente lectivo. Te enviaremos un correo en cuanto pase a <strong>Preparado</strong>.</p>
                 </div>
               </div>
 
-              <!-- Banner si está listo para recoger -->
-              <div x-show="trackedOrder.order.status === 'Listo para recoger'" class="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-900 flex items-center gap-3 mb-4">
+              <!-- Banner si está listo para recoger (completo o con agotadas) -->
+              <div x-show="['Preparado completo', 'Preparado con prendas agotadas', 'Listo para recoger'].includes(trackedOrder.order.status)" class="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-900 flex items-center gap-3 mb-4">
                 <svg class="w-6 h-6 text-emerald-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                 <div>
-                  <p class="font-bold">¡Tu bolsa ya está lista para recoger!</p>
+                  <p class="font-bold" x-text="trackedOrder.order.status === 'Preparado con prendas agotadas' ? '¡Tu bolsa está lista con las prendas en stock!' : '¡Tu bolsa ya está preparada completa para recoger!'"></p>
                   <p class="text-emerald-800">Puedes pasar por Portería (C/ El Greco, 16 • L-V de 08:00 a 18:30) mostrando tu QR o localizador.</p>
+                </div>
+              </div>
+
+              <!-- Banner si está en trámite de cambio/devolución -->
+              <div x-show="trackedOrder.order.status === 'En trámite cambio/devolución'" class="p-3.5 bg-amber-50 border border-amber-300 rounded-xl text-xs text-amber-950 flex items-start gap-3 mb-4">
+                <span class="text-lg shrink-0">🔄</span>
+                <div>
+                  <p class="font-bold">Pedido en trámite de cambio o devolución en Portería</p>
+                  <p class="text-amber-900 mt-0.5 leading-snug">Todo el pedido queda pendiente de cobro hasta finalizar el cambio de talla o la devolución en el centro.</p>
                 </div>
               </div>
 

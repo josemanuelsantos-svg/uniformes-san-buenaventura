@@ -300,10 +300,9 @@
                   <span>Prendas de este lote (<span x-text="order.items.length"></span>)</span>
                   <div class="flex items-center gap-2">
                     <span class="text-[11px] font-bold text-[#002B66]" x-text="getPreparedPercent(order) + '% en bolsa'"></span>
-                    <button x-show="userRole !== 'viewer'" @click="openAddItemModal(order)"
-                            class="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-[#002B66] border border-blue-200 rounded-lg text-[11px] font-extrabold normal-case tracking-normal cursor-pointer transition">
-                      + Añadir prenda
-                    </button>
+                    <span class="text-[10px] font-semibold text-slate-500 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-lg normal-case tracking-normal">
+                      ➕ ¿Añadir prendas? → Nuevo pedido (padres)
+                    </span>
                   </div>
                 </div>
                 <!-- Barra de progreso visual del lote -->
@@ -656,7 +655,7 @@
         },
 
         isOrderCompleted(order) {
-          return order.status === 'Listo para recoger' || order.status === 'Entregado';
+          return ['Preparado completo', 'Preparado con prendas agotadas', 'Listo para recoger', 'Entregado', 'Entregado parcial (pdte agotado)'].includes(order.status);
         },
 
         isOrderExpanded(order) {
@@ -836,9 +835,9 @@
             const data = await res.json();
             if (data.success && data.orders) {
               const all = data.orders;
-              this.counts.pendientes = all.filter(o => (o.status === 'Pendiente' || o.status === 'En preparación') && (!o.stock_alert || o.stock_alert == 0)).length;
-              this.counts.falta_stock = all.filter(o => o.stock_alert == 1 || o.status === 'Falta de stock').length;
-              this.counts.listos = all.filter(o => o.status === 'Listo para recoger' || o.status === 'Entregado').length;
+              this.counts.pendientes = all.filter(o => ['Pdte en preparación', 'Pendiente', 'En preparación'].includes(o.status) && (!o.stock_alert || o.stock_alert == 0)).length;
+              this.counts.falta_stock = all.filter(o => o.stock_alert == 1 || ['Preparado con prendas agotadas', 'Entregado parcial (pdte agotado)', 'Falta de stock'].includes(o.status)).length;
+              this.counts.listos = all.filter(o => ['Preparado completo', 'Preparado con prendas agotadas', 'Listo para recoger', 'Entregado', 'Entregado parcial (pdte agotado)'].includes(o.status)).length;
             }
           } catch (e) {
             console.error("Error actualizando contadores:", e);

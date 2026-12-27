@@ -220,7 +220,7 @@
       <div class="bg-white p-4 rounded-xl border border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div class="flex flex-wrap items-center gap-2">
           <span class="text-xs font-bold text-slate-500 uppercase tracking-wider mr-1">Filtrar por Estado:</span>
-          <template x-for="st in ['Todos', 'Pendiente', 'En preparación', 'Listo para recoger', 'Entregado', 'Devuelto', 'Cancelado']" :key="st">
+          <template x-for="st in ['Todos', 'Pdte en preparación', 'Preparado con prendas agotadas', 'Preparado completo', 'Entregado parcial (pdte agotado)', 'Entregado', 'En trámite cambio/devolución', 'Anulado']" :key="st">
             <button @click="filterStatus = st; fetchOrders()"
                     :class="filterStatus === st ? 'bg-blue-900 text-white font-bold' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
                     class="px-3 py-1.5 rounded-lg text-xs transition cursor-pointer"
@@ -360,70 +360,113 @@
                   </template>
                 </div>
 
-                <!-- Estado, Importe Desglosado y Acciones -->
+                <!-- Estado, Importe Desglosado, Cobro y Acciones -->
                 <div class="flex flex-wrap items-center gap-2.5 lg:justify-end">
-                  <!-- Importe con Base + IVA -->
-                  <div class="text-right mr-2 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200">
-                    <p class="text-[10px] uppercase font-bold text-slate-400">
-                      Base: <span class="font-mono text-slate-600" x-text="formatMoney(order.total_amount / 1.21)"></span> + IVA
-                    </p>
-                    <p class="text-lg font-black text-slate-900 leading-tight" x-text="formatMoney(order.total_amount)"></p>
+                  <!-- Importe con Base + IVA + Estado de Cobro -->
+                  <div class="text-right mr-1 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200">
+                    <div class="flex items-center justify-end gap-1.5">
+                      <span class="text-[9px] font-black uppercase px-1.5 py-0.5 rounded border"
+                            :class="(order.payment_status === 'Cobrado') ? 'bg-emerald-100 text-emerald-900 border-emerald-300' :
+                                    (order.payment_status === 'Listo para cobrar' ? 'bg-blue-100 text-blue-900 border-blue-300' :
+                                    (order.payment_status === 'Cobro parcial (stock entregado)' ? 'bg-amber-100 text-amber-900 border-amber-300' :
+                                    (order.payment_status === 'Anulado (sin cobro)' ? 'bg-slate-200 text-slate-600 border-slate-300' : 'bg-rose-50 text-rose-800 border-rose-200')))"
+                            x-text="order.payment_status || 'Pdte cobro'"></span>
+                    </div>
+                    <p class="text-lg font-black text-slate-900 leading-tight mt-0.5" x-text="formatMoney(order.total_amount)"></p>
                   </div>
 
                   <!-- Selector / Acciones de Estado -->
-                  <!-- PERFIL MAESTRO: Control total de estados -->
-                  <div class="relative" x-show="userRole === 'master'">
+                  <!-- PERFIL MAESTRO: Control total de estados del flujo oficial -->
+                  <div class="relative flex items-center gap-1.5" x-show="userRole === 'master'">
                     <select :value="order.status"
                             @change="changeOrderStatus(order.id, $event.target.value)"
                             :class="getStatusBadgeClass(order.status)"
                             class="text-xs font-bold px-3 py-2 rounded-xl border focus:outline-none cursor-pointer">
-                      <option value="Pendiente">Pendiente</option>
-                      <option value="En preparación">En preparación</option>
-                      <option value="Listo para recoger">Listo para recoger (Envía mail)</option>
+                      <option value="Pdte en preparación">Pdte en preparación</option>
+                      <option value="Preparado con prendas agotadas">Preparado con prendas agotadas (Envía mail)</option>
+                      <option value="Preparado completo">Preparado completo (Envía mail)</option>
+                      <option value="Entregado parcial (pdte agotado)">Entregado parcial (pdte agotado)</option>
                       <option value="Entregado">Entregado</option>
-                      <option value="Cancelado">Cancelado</option>
+                      <option value="En trámite cambio/devolución">En trámite cambio/devolución (Pdte cobro)</option>
+                      <option value="Anulado">Anulado (sin cobro)</option>
                     </select>
+
+                    <!-- Botón COBRAMOS EL PEDIDO (Solo Maestro, bloqueado si está en trámite cambio/devolución) -->
+                    <button x-show="(order.status === 'Entregado' || order.status === 'Entregado parcial (pdte agotado)') && order.payment_status !== 'Cobrado'"
+                            @click="chargeOrder(order)"
+                            type="button"
+                            class="px-3 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-black shadow-xs transition cursor-pointer whitespace-nowrap"
+                            title="Registrar que el pedido se ha cobrado por recibo institucional">
+                      💶 Cobrar Pedido
+                    </button>
                   </div>
 
-                  <!-- PERFIL PORTERÍA (operator): Solo puede gestionar la entrega cuando esté "Listo para recoger" -->
-                  <div x-show="userRole === 'operator'" class="inline-flex items-center">
-                    <!-- Si está Listo para recoger -> Botón para marcar ENTREGADO -->
-                    <template x-if="order.status === 'Listo para recoger'">
+                  <!-- PERFIL PORTERÍA (operator): Flujo oficial exacto -->
+                  <div x-show="userRole === 'operator'" class="inline-flex flex-wrap items-center gap-1.5">
+                    <!-- 1. Preparado completo -> Entregar Todo OK -->
+                    <template x-if="order.status === 'Preparado completo' || order.status === 'Listo para recoger'">
                       <div class="flex items-center gap-1.5">
                         <span class="text-xs font-black px-2.5 py-1.5 rounded-xl border bg-emerald-100 text-emerald-950 border-emerald-300 shadow-2xs">
-                          📦 Listo para recoger
+                          📦 Preparado completo
                         </span>
                         <button @click="changeOrderStatus(order.id, 'Entregado')"
                                 type="button"
-                                class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black shadow-xs transition flex items-center gap-1 cursor-pointer"
-                                title="Pulsar cuando la familia recoja el uniforme en portería">
-                          <span>✅ Marcar ENTREGADO</span>
+                                class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black shadow-xs transition cursor-pointer">
+                          ✅ Entregar Todo OK
                         </button>
                       </div>
                     </template>
 
-                    <!-- Si está Entregado -> Opción para desmarcar entrega si hubo error -->
-                    <template x-if="order.status === 'Entregado'">
+                    <!-- 2. Preparado con prendas agotadas -> Entregar stock disponible -->
+                    <template x-if="order.status === 'Preparado con prendas agotadas'">
                       <div class="flex items-center gap-1.5">
-                        <span class="text-xs font-bold px-2.5 py-1.5 rounded-xl border bg-slate-200 text-slate-800 border-slate-300">
-                          ✓ Entregado
+                        <span class="text-xs font-black px-2.5 py-1.5 rounded-xl border bg-amber-100 text-amber-950 border-amber-300 shadow-2xs">
+                          ⚠️ Preparado (con agotadas)
                         </span>
-                        <button @click="changeOrderStatus(order.id, 'Listo para recoger')"
+                        <button @click="changeOrderStatus(order.id, 'Entregado parcial (pdte agotado)')"
                                 type="button"
-                                class="px-2.5 py-1.5 bg-white hover:bg-slate-100 text-slate-600 hover:text-slate-900 rounded-xl text-xs font-bold border border-slate-300 shadow-2xs transition flex items-center gap-1 cursor-pointer"
-                                title="Desmarcar entrega (devolver a Listo para recoger)">
-                          <span>↩️ No entregado</span>
+                                class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-black shadow-xs transition cursor-pointer">
+                          📦 Entregar Stock Disponible
                         </button>
                       </div>
                     </template>
 
-                    <!-- Si está en otro estado (Pendiente, En preparación, Cancelado) -> Bloqueado en almacén -->
-                    <template x-if="order.status !== 'Listo para recoger' && order.status !== 'Entregado'">
+                    <!-- 3. Entregado / Entregado parcial -> Iniciar trámite de cambio o devolución (congela cobro) -->
+                    <template x-if="order.status === 'Entregado' || order.status === 'Entregado parcial (pdte agotado)'">
+                      <div class="flex items-center gap-1.5">
+                        <span :class="getStatusBadgeClass(order.status)" class="text-xs font-bold px-2.5 py-1.5 rounded-xl border" x-text="order.status"></span>
+                        <button @click="changeOrderStatus(order.id, 'En trámite cambio/devolución')"
+                                type="button"
+                                class="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-950 rounded-xl text-xs font-black border border-amber-300 shadow-2xs transition cursor-pointer"
+                                title="Si la familia vuelve a cambiar o devolver prenda, congela todo el pedido como pendiente de cobro hasta resolverlo">
+                          🔄 Tramitar Cambio / Devolución
+                        </button>
+                      </div>
+                    </template>
+
+                    <!-- 4. En trámite cambio/devolución -> Resolver (Listo para cobrar) o Anular pedido completo -->
+                    <template x-if="order.status === 'En trámite cambio/devolución'">
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="text-xs font-black px-2.5 py-1.5 rounded-xl border bg-rose-100 text-rose-900 border-rose-300">
+                          ⏳ En trámite (Pdte cobro)
+                        </span>
+                        <button @click="changeOrderStatus(order.id, 'Entregado')"
+                                type="button"
+                                class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black shadow-xs transition cursor-pointer">
+                          ✅ Resuelto (Cobrar)
+                        </button>
+                        <button @click="if(confirm('¿Anular este pedido completo sin cobro?')) changeOrderStatus(order.id, 'Anulado')"
+                                type="button"
+                                class="px-2.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-xs transition cursor-pointer">
+                          ❌ Anular Pedido
+                        </button>
+                      </div>
+                    </template>
+
+                    <!-- 5. Otros estados (Pdte en preparación / Anulado) -->
+                    <template x-if="order.status === 'Pdte en preparación' || order.status === 'Pendiente' || order.status === 'En preparación' || order.status === 'Anulado' || order.status === 'Cancelado'">
                       <div class="flex items-center gap-1.5">
                         <span :class="getStatusBadgeClass(order.status)" class="text-xs font-bold px-3 py-2 rounded-xl border inline-block" x-text="order.status"></span>
-                        <span class="text-[10px] text-slate-400 font-bold px-2 py-1 bg-slate-100 rounded-lg border border-slate-200" title="Solo editable cuando almacén lo marque Listo para recoger">
-                          🔒 En almacén
-                        </span>
                       </div>
                     </template>
                   </div>
@@ -517,10 +560,9 @@
                         <svg class="w-3.5 h-3.5 text-blue-900" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"/></svg>
                         Prendas Reservadas
                       </h4>
-                      <button x-show="userRole !== 'viewer'" type="button" @click="openAdminAddItemModal(order)"
-                              class="px-2.5 py-1 bg-[#002B66] hover:bg-blue-950 text-white rounded-lg text-[10px] font-bold cursor-pointer transition shadow-2xs">
-                        + Añadir prenda
-                      </button>
+                      <span class="text-[10px] font-semibold text-blue-900 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-lg" title="Según el flujo oficial, si la familia quiere añadir prendas nuevas debe realizar un nuevo pedido online">
+                        ➕ ¿Añadir prendas? → Nuevo Pedido (padres)
+                      </span>
                     </div>
                     <div class="space-y-2">
                       <template x-for="item in order.items" :key="item.id">
@@ -2075,8 +2117,12 @@
         },
 
         async emitOrderInvoice(order) {
-          if (order.status !== 'Entregado') {
-            alert("⚠️ La factura oficial solo se puede emitir una vez completada la entrega y el pago del pedido.");
+          if (order.status === 'En trámite cambio/devolución') {
+            alert("⚠️ Este pedido está en trámite de cambio/devolución y queda pendiente de cobro hasta que Portería lo resuelva.");
+            return;
+          }
+          if (order.status !== 'Entregado' && order.status !== 'Entregado parcial (pdte agotado)') {
+            alert("⚠️ La factura oficial solo se puede emitir una vez completada la entrega del pedido.");
             return;
           }
           if (!confirm(`¿Deseas emitir formalmente la Factura Oficial y asignarle numeración correlativa al pedido ${order.locator}?`)) return;
@@ -2089,6 +2135,23 @@
               await this.fetchStats();
             } else {
               alert("Error: " + (data.error || "No se pudo emitir la factura."));
+            }
+          } catch (e) {
+            alert("Error de conexión: " + e.message);
+          }
+        },
+
+        async chargeOrder(order) {
+          if (!confirm(`¿Confirmar que se ha COBRADO el pedido ${order.locator} (${this.formatMoney(order.total_amount)}) por recibo en la plataforma institucional?`)) return;
+          try {
+            const res = await fetch(`/api/admin/orders/${order.id}/charge`, { method: 'POST' });
+            const data = await res.json();
+            if (res.ok) {
+              alert(data.message || "Pedido marcado como COBRADO.");
+              await this.fetchOrders();
+              await this.fetchStats();
+            } else {
+              alert("Error: " + (data.error || "No se pudo registrar el cobro."));
             }
           } catch (e) {
             alert("Error de conexión: " + e.message);
